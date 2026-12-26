@@ -6,15 +6,16 @@
 
 ## Читать статью
 
-**[Английская рукопись (PDF)](https://github.com/AdamCage/llm-semantic-afterlife/releases/download/publication-2026-11-09/semantic-afterlife-en.pdf)**
+**[Английская рукопись (PDF)](paper/releases/semantic-afterlife-en.pdf)** · [Русский перевод (PDF)](paper/releases/semantic-afterlife-ru.pdf) · [Анонимная версия (PDF, EN)](paper/releases/semantic-afterlife-anonymous.pdf) · [Данные (ZIP)](paper/releases/semantic-afterlife-evidence.zip)
 
-[Русский перевод (PDF)](https://github.com/AdamCage/llm-semantic-afterlife/releases/download/publication-2026-11-09/semantic-afterlife-ru.pdf) · [Анонимная версия (PDF, EN)](https://github.com/AdamCage/llm-semantic-afterlife/releases/download/publication-2026-11-09/semantic-afterlife-anonymous.pdf) · [Публикационный релиз](https://github.com/AdamCage/llm-semantic-afterlife/releases/tag/publication-2026-11-09)
-
-Готовая рукопись исследует текстовые повторы и зависимость от исходного текста
-после вытеснения промпта при блочном повторном промптинге. Наблюдения ограничены
-исследованными моделями и конечными горизонтами; они не устанавливают
-восстановленную семантическую память или подтверждённые метастабильные состояния.
-Рукопись не заявлена как прошедшая внешнее рецензирование или принятая в журнал.
+В [релизе от 26 декабря 2026 года](https://github.com/AdamCage/llm-semantic-afterlife/releases/tag/publication-2026-12-26)
+отдельно рассмотрены достижение
+целевой длины, повторы и сходство продолжений одного промпта.
+Для локальных моделей приведены описательные оценки. В
+[исправлении](docs/decisions/ADR-0034-descriptive-publication-revision.md)
+отозваны локальные бутстрэп-интервалы и сделанные по ним выводы.
+[Ноябрьский препринт](https://github.com/AdamCage/llm-semantic-afterlife/releases/tag/publication-2026-11-09)
+сохранён для истории. Принятие статьи в журнал не заявляется.
 
 [Исходники и сборка](paper/README.md) · [Публикационная проверка](paper/PUBLICATION_REVIEW.md) · [Итоговые артефакты](artifacts/stage-13/INDEX.md)
 

@@ -21,16 +21,18 @@ stages **S8–S13**. S8 harness and **S9 Qwen 12W are closed**
 ladder is closed** (2026-11-07): 0/8 confirmed escape through
 4,999,168 original tokens, a separate censored count, not a pooled
 rate. **S13 synthesis is closed** (2026-11-07): S9–S11 stay
-family-wise; the Gemma positive gap did not replicate; S12 remains
+family-wise. The two Gemma Base point estimates have opposite signs. S12 remains
 a separate censored count. There is no S14.
 S9–S11 is the complete Paper B story. Local generate is $0 ledger; project ceiling
 **$200** ([ADR-0013](decisions/ADR-0013-project-ceiling-200.md))
-still binds any hosted Gemini subset. Last revised 2026-11-08.
+still binds any hosted Gemini subset. Last revised 2026-12-26.
 
-Publication assembly is editorial work on this closed record
-([ADR-0031](decisions/ADR-0031-publication-assembly.md)): one English
-manuscript, a complete Russian mirror, and rebuilt identified/anonymous
-PDFs. No research stage is opened and no new generation is authorised.
+The 2026-12-26 publication revision follows
+[ADR-0031](decisions/ADR-0031-publication-assembly.md) and
+[ADR-0034](decisions/ADR-0034-descriptive-publication-revision.md).
+The local contrast intervals and sign claims are withdrawn. The
+[paper](../paper/README.md) reports the archived point estimates and
+their observed support. No research stage or new generation is opened.
 
 ---
 
@@ -422,12 +424,11 @@ fit) and human yes. Plan: [`docs/stages/stage-9/PLAN.md`](stages/stage-9/PLAN.md
 Report: [`docs/stages/stage-9/REPORT.md`](stages/stage-9/REPORT.md).
 Review: [`docs/stages/stage-9/REVIEW.md`](stages/stage-9/REVIEW.md).
 Phrase blockers applied 2026-09-16. Human authorised `--no-ff`.
-Causal anchor. 86/100 full 12W; 14 empty-completion FAILED, kept.
-Two estimands: completer persistence Base≈Instruct (early-onset
-repetition lock, no escape through 12W, late-window \(G_t>0\) =
-register / loop-family separation); completion worse on Base
-(NF4 9/40 vs 2/40). Fingerprint agreement was not computed.
-S10 is closed; do not pool with Qwen.
+Of 100 planned runs, 86 reached the target. All 14 empty-completion
+failures remain in the denominator. The NF4 failure counts are 9/40
+for Base and 2/40 for Instruct. Among completed trajectories both
+variants showed early repetition without confirmed escape through 12W.
+The late gaps are descriptive. Fingerprint agreement was not computed.
 
 ### S10 — OLMo post-training ladder at 12W `closed 2026-09-19`
 
@@ -435,24 +436,22 @@ Opened after S9 `--no-ff`. Plan:
 [`docs/stages/stage-10/PLAN.md`](stages/stage-10/PLAN.md).
 Report: [`docs/stages/stage-10/REPORT.md`](stages/stage-10/REPORT.md).
 Review: [`docs/stages/stage-10/REVIEW.md`](stages/stage-10/REVIEW.md).
-Human authorised `--no-ff`. Completion collapses from Base through
-DPO and floors at DPO ≈ RLVR (13/40 → 21/40 → 37/40 → 36/40
-empty-completion). Lock-table trajectories lock; escape 0. Base
-NF4 last-band CIs exclude 0 in both spaces; RLVR last-band
-\(G_t>0\) is **not established**. DPO last-band unidentified, not
-a sign flip. Do not pool with Qwen.
+Human authorised `--no-ff`. NF4 failure counts for Base, SFT, DPO and
+RLVR were 13/40, 21/40, 37/40 and 36/40 respectively. No eligible
+trajectory had a confirmed exit. DPO has no between-prompt pairs in
+the final band. RLVR has only three. All available local estimates
+are descriptive under ADR-0034.
 
 ### S11 — Ministral replication + Gemma generalization at 12W `closed 2026-09-26`
 
 Opened after S10 `--no-ff`. Computations finished 2026-09-23.
 Plan: [`docs/stages/stage-11/PLAN.md`](stages/stage-11/PLAN.md).
 Report: [`docs/stages/stage-11/REPORT.md`](stages/stage-11/REPORT.md).
-Ministral Base and Instruct are both 40/40 completers; last-band
-\(G_t>0\) excludes 0 in both spaces. Gemma did not replicate that
-positive gap: Base BGE is an identified negative, the Qwen-embed
-sign is not established, IT is 0/40 completers. Confirmed escape
-is not zero. Phrase blocker applied. Human authorised the
-next stage. Do not pool with Qwen or OLMo.
+Ministral Base and Instruct both reached 40/40 completions.
+Their observed last-band gaps are positive in both spaces. Gemma
+Base has opposite point signs and Gemma IT has 0/40 completions.
+The original interval-based inference is withdrawn under ADR-0034.
+The confirmed exits remain observed events. Keep families separate.
 
 ### S12 — Horizon ladder `closed 2026-11-07`
 
@@ -470,11 +469,10 @@ were not run. Report:
 Closed after `afterlife review --stage s13` exited 0. Assembly run
 `s13-paperb-synthesis-20261107T085555Z-c0f6b853` copies the published
 S9–S11 last-band tables and the S12 censoring table. No new
-generation. Families are not pooled. Gemma Base BGE is an identified
-negative; the Qwen-embed sign is not established. S12 remains 0/8
-through 4,999,168 original tokens, not a permanence claim.
-Paper B is a new section of `paper/main.tex`; Paper A text is not
-rewritten. There is no S14. Report:
+generation. Families remain separate. The two Gemma Base estimates
+are descriptive under ADR-0034. S12 records 0/8 confirmed exits through
+4,999,168 original tokens in the selected cohort, with right-censoring.
+The paper now integrates the two designs. There is no S14. Report:
 [`docs/stages/stage-13/REPORT.md`](stages/stage-13/REPORT.md).
 Decision: [ADR-0030](decisions/ADR-0030-s13-paper-b-section.md).
 

@@ -1,8 +1,9 @@
 % Semantic Afterlife manuscript.
-% Assembled narrative: repetition, seed dependence, family heterogeneity.
+% Editorial revision under ADR-0034. The closed measurements are unchanged.
 % Every quantitative claim carries a same-line LaTeX comment: artifact path + run_id.
 % Cite only VERIFIED entries in docs/literature/related-work.md (see paper/refs.bib).
 \documentclass[10pt]{article}
+\pdfminorversion=7 % Match the embedded vector figure.
 \ifdefined\TMLRANON
 \usepackage{tmlr}
 \else
@@ -20,10 +21,10 @@
 \usepackage{amsmath}
 \usepackage{amssymb}
 \usepackage{natbib}
-\usepackage[hidelinks]{hyperref}
+\usepackage[hidelinks,hyperfootnotes=false]{hyperref}
 \usepackage{xurl}
 \usepackage{microtype}
-\hypersetup{pdftitle={Long-Run Dynamics of Blockwise Self-Conditioned Language Generation After Prompt Eviction}}
+\hypersetup{pdftitle={Semantic Afterlife. When Repetition Outlasts the Prompt in Blockwise Text Generation}}
 \ifdefined\TMLRANON
 \hypersetup{pdfauthor={Anonymous}}
 \else
@@ -32,8 +33,8 @@
 
 \graphicspath{{../artifacts/}}
 
-\title{Long-Run Dynamics of Blockwise Self-Conditioned Language Generation After Prompt Eviction\\
-\large Semantic Afterlife}
+\title{Semantic Afterlife\\
+\large When Repetition Outlasts the Prompt in Blockwise Text Generation}
 \ifdefined\TMLRANON
 \author{Anonymous}
 \else
@@ -44,829 +45,278 @@
 \begin{document}
 \maketitle
 
+\begingroup
+\renewcommand{\thefootnote}{}
+\footnotetext{AI disclosure. Language models assisted in the initial exploration of the research design. OpenAI Codex assisted with the review of code and sources, manuscript drafting, translation and typesetting. This revision uses only previously recorded measurements.}
+\endgroup
+
 \begin{abstract}
-What persists when a language model continues from its own output after
-the original prompt has left its input? We study blockwise re-prompting:
-each call receives the current finite tail, and stop events are logged
-without terminating the trajectory. We distinguish reaching the
-prescribed horizon, entering a textual repetition lock, and a
-representation-space gap between trajectories from different versus
-identical initial texts. A hosted occupancy replication establishes a
-positive last-band gap in all three representation spaces; BGE-M3 gives
-$0.208$ with a $95\%$ interval of $[0.091, 0.314]$. % artifacts/occupancy-replication/domain_separation_last_band.csv @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb
-The local family matrix compares Base and post-trained checkpoints of
-Qwen, OLMo, Ministral, and Gemma. Completion ordering differs by family.
-Qwen and Ministral have positive NF4 gaps in both representation spaces,
-whereas Gemma Base has an established negative BGE-M3 gap and an
-unestablished Qwen-embedding sign. % artifacts/stage-13/gt_published/gt_published.csv @ s13-paperb-synthesis-20261107T085555Z-c0f6b853
-Qwen locks are usually confirmed before full prompt eviction and persist
-beyond it. In a separate extension of selected locks, $0/8$ confirmed
-escapes are observed through $4{,}999{,}168$ original tokens per
-trajectory, with censoring at $1220.5$ window turnovers from the first
-token of the short-horizon series. % artifacts/stage-12/tau_escape/tau_escape.meta.json @ s12-paperb-l2-mb-physics-s1-20260926T000516Z-6c25fa59
-These are conditional, finite-horizon observations of surface repetition
-and initial-text dependence. They establish neither recovered semantic
-memory nor validated metastable semantic states. The measured kernel
-uses fresh block prompts, rather than native sliding attention; its
-results do not directly establish the behaviour of ordinary chat or
-autonomous agents.
+A model can fill a long output budget by repeating itself. We study how long repetition persists when each new call receives only a finite tail of the preceding text. Calls resume after early stops.
+With a $4096$-token window we distinguish reaching the $12$-window target, confirming repetition and measuring dependence on the initial text. % configs/stages/stage9_qwen/_base.yaml @ s9-paperb-qwen-base-nf4-20260912T014645Z-f55767bc
+Among Qwen3-8B NF4 trajectories that reached the target, $67/69$ met the repetition criterion at the earliest observable time, before nominal prompt eviction. % artifacts/stage-9/locks/persistence_locks_all.csv @ s9-paperb-qwen-base-nf4-20260912T014645Z-f55767bc; s9-paperb-qwen-instruct-nf4-20260911T054758Z-c54e2ab6
+Both Ministral checkpoints reached the target in $40/40$ cases, with $0/40$ confirmed exits for Base and $4/40$ for Instruct. % artifacts/stage-11/gt_last_band/gt_last_band.csv @ s11-paperb-ministral-base-nf4-20260919T130616Z-5896956b; s11-paperb-ministral-instruct-nf4-20260920T065557Z-a3093ea2
+In a hosted replication the last-band gap in cosine distance between different-prompt and same-prompt pairs was positive in three embedding spaces, with only six same-prompt pairs available. % artifacts/occupancy-replication/domain_separation_per_band.csv @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb
+In eight selected continuations we observed $0/8$ confirmed exits through $4{,}999{,}168$ tokens per trajectory. % artifacts/stage-12/tau_escape/tau_escape.meta.json @ s12-paperb-l2-mb-physics-s1-20260926T000516Z-6c25fa59
+These finite observations establish neither recovered semantic memory nor metastable semantic states.
 \end{abstract}
 
 \section{Introduction}
 \label{sec:intro}
 
-Let $W$ be an imposed sliding window in generator tokens and $B$ the
-block requested at each call.
-The object of this paper is not token-by-token sliding attention.
-It is a block re-prompt of the model's own tail.
-At step $k$ the input $X_k$ is the last $\min(|\cdot|, W)$ tokens of
-the seed followed by everything generated so far.
-The model emits a block and the window keeps only the tail:
-\begin{equation}
-  Y_k^{(B)}\sim P_\theta(\cdot\mid X_k; B,\text{temperature}),\qquad
-  |Y_k^{(B)}|\le B,\qquad
-  X_{k+1}=\mathrm{Tail}_W\bigl(X_k\oplus Y_k^{(B)}\bigr).
-  \label{eq:kernel}
-\end{equation}
-Each call is fresh.
-Position indices restart, and no key--value cache is carried from the
-previous call.
-When the model emits a stop token, the stop is logged and the tail is
-sent again.
-The measured object is externally sustained self-continuation after
-repeated attempts to finish.
-It is not an unrestricted chain whose absorbing state is end-of-sequence,
-and it is not ordinary chat or an autonomous agent.
+Consider two continuations of the same unfinished passage about lattice physics. The prompt describes the nonzero expectation of the Polyakov loop in the deconfined phase. In a late excerpt, one continuation keeps returning to \emph{The Polyakov loop is zero}. The other repeats \emph{its expectation value is nonzero} about the same observable.
+Both preserve a distinctive expression from the prompt. A reader who recognises the topic still needs to know which phase each passage is describing to judge whether it preserves the original claim. The excerpts come from two Ministral Base trajectories in the extension described in Section~\ref{sec:long}. % configs/seeds/seed_bank_v1.yaml; docs/stages/stage-12/REPORT.md @ s12-paperb-l2-mb-physics-s1-20260926T000516Z-6c25fa59; s12-paperb-l2-mb-physics-s2-20260926T113312Z-7922c7f0
 
-The horizon is the generated-token count at which the seed has fully
-left the window.
-For a non-empty seed that count is $W$, which is turnover $T/W = 1$,
-where $T$ is the number of generated tokens.
-Eviction can start earlier, at $W-L_0$, when the window first fills and
-the next token can drop a seed token.
-Those two times are not the same.
-Full eviction is turnover $1$.
+A finite window lets us ask what survives when the model loses direct access to its starting text. We repeatedly present the most recent text as a fresh prompt. The model can pass information forward through its own output. It can also stop, repeat an entire page or produce a short loop. A long record can therefore be evidence of a failure to make progress.
 
-The question that the measurements support is narrower than a theory of
-semantic memory.
-After the original prompt has been physically removed, can
-self-continuation preserve textual repetitions, and can trajectories
-remain dependent on which initial text they started from?
-Do completion and the stability of those regimes differ across families
-and checkpoints?
-The answer, on the processes actually run, is that repetitions can
-persist for a long time, that a gap between same-seed and different-seed
-trajectories can remain positive after eviction, and that both
-completion and that gap depend on the family and the checkpoint.
-Section~\ref{sec:results} presents these results.
-Section~\ref{sec:not} records the questions the same programme did not
-establish, including a semantic-memory half-life, validated metastable
-states, and transition currents.
-These limits determine the scope of the conclusions.
+We separate three questions. How often does a checkpoint reach a fixed output target under repeated restarts? When does a surface repetition criterion first fire, and can it later clear? Among trajectories with comparable late observations, how much closer are continuations of the same initial text than continuations of different texts? Each question has its own denominator. In particular, a trajectory can leave a repetition regime and still fail to reach the output target.
+
+We compare checkpoints within four families, revisit a hosted experiment on fixed prompts and follow selected repetitions far beyond the original observation period. The design measures persistence \emph{after} prompt eviction. To establish an effect \emph{of} eviction one would need a matched intervention that retained the prompt. % artifacts/stage-13/INDEX.md @ s13-paperb-synthesis-20261107T085555Z-c0f6b853
 
 \section{Related work}
 \label{sec:related}
 
-Textual repetition under neural decoding is a known regime.
-\citet{holtzman2020} show that likelihood-maximising decoding falls into
-repetitive loops, and propose nucleus sampling as a remedy inside a
-single prompt-conditioned generation.
-\citet{xu2022} measure a self-reinforcing loop: a sentence that has
-already appeared in the context becomes more likely to be continued.
-Both papers analyse degeneration inside one generation.
-They are the right alternative explanation of a lock.
-They are not a measurement of a tail that has been fed back as the next
-prompt after the original text has left a finite window.
+\paragraph{Repetition and its onset.}
+\citet{holtzman2020} document repetition under likelihood-driven decoding. \citet{xu2022} show how repeated sentences can reinforce their own continuation. \citet{du2026drifting} relate the onset of persistent repetition to drift away from natural text and the convergence of predictions across histories. Their principal experiments use greedy decoding and a rolling measure of repeated four-grams. Our question concerns the duration of a detected regime across fresh calls and the composition of the trajectories that remain observable.
 
-\citet{zekri2024} represent an autoregressive model with a finite window
-as a Markov chain on token strings and prove a unique stationary
-distribution for their positive-temperature, full-support token-sampling
-kernel.
-Under its assumptions, that theorem rules out several stationary laws
-on the token chain.
-It does not measure occupancy after the seed has been evicted, and it
-does not license reading a positive embedding gap as a second stationary
-distribution.
+\citet{weidmann2026dry} penalise tokens that extend a previously seen sequence. \citet{chen2026dryc} study when truncation makes the probability of the exact repeat token equal to one. Our detector operates on realised words. It cannot determine that probability or distinguish all the mechanisms that can sustain copying \citep{mahaut2025repetitions}.
 
-Cycles also appear when a model is asked to transform a whole text.
-\citet{wang2025} iterate paraphrasing and find low-order cycles,
-typically of period two, that survive increases in temperature.
-\citet{geng2026} define a Markovian generation chain in which each step
-sees a prompt template plus the previous output and no earlier history.
-On iterative rephrasing and round-trip translation they already measure
-lexical and semantic drift between successive iterations, including with
-overlap scores and embedding similarity, and they distinguish early exact
-recurrence from longer transients.
-Their step replaces the whole text under an instruction.
-Equation~\eqref{eq:kernel} appends a block to a growing stream and then
-discards every token outside the last $W$, including the original prompt
-once turnover reaches $1$.
-Telephone-game protocols likewise pass the whole previous text under an
-instruction \citep{perez2025,mohamed2025}.
-\citet{ko2026} track representation-space trajectories of multi-turn
-conversations with an interlocutor.
-This protocol has one model and no second policy.
-\citet{wang2026random} keep the prompt in cache and evict generated
-reasoning tokens.
-We evict the seed and continue the tail.
-StreamingLLM \citep{streamingllm2024} studies attention-sink retention
-and finite-cache streaming, including a sliding-window recomputation
-baseline. Its long-stream evaluation concerns perplexity on an external
-text corpus. Here the evolving state consists of the model's own
-generated text, the seed is fully evicted, and the outcomes are
-completion, repetition, and seed-conditioned separation. The contribution
-is this empirical combination; a priority claim for streaming or
-multi-million-token operation is not made.
+\paragraph{What remains in the input.}
+StreamingLLM retains initial attention sinks and evaluates long streams using an external corpus \citep{streamingllm2024}. \citet{wang2026random} retain the prompt while evicting reasoning tokens. In our process the initial text leaves the input and the model supplies all subsequent text. This distinction separates the length of the process from the amount of history visible at any one time \citep{chen2026horizon}.
 
-\citet{chen2026horizon} separate the horizon of a task, the number of
-tokens a model can attend, and memory as a system that persists across
-steps.
-We use that separation as terminology.
-$W$ is the imposed window.
-Turnover $T/W$ is how long the process was observed.
-We install no retrieval, scratchpad, or summary.
-The paper does not show that long-horizon agents thereby gain a memory,
-and it does not offer a remedy for drift, task failure, or long-text
-quality.
-Training-time collapse on recursively generated data
-\citep{shumailov2024} is a different object: these runs never retrain.
+Iterated paraphrasing, translation and telephone games pass a transformed text to the next step under an instruction \citep{wang2025,geng2026,perez2025,mohamed2025}. Multi-turn conversations can also exhibit attractors \citep{ko2026}. We append blocks to the same stream without a second speaker or a recurrent transformation instruction. The weights remain fixed throughout, so collapse during recursive training \citep{shumailov2024} lies outside our setting.
 
-The contribution is the combination of five choices.
-The original prompt is accounted for until it has fully left $W$.
-Completion, textual lock, and seed discriminability are measured
-separately, so a lock among survivors is not mistaken for a high
-probability of reaching the horizon.
-Family and post-training comparisons keep the cells that fail.
-Selected locks are observed far past the horizon with the censoring time
-written down.
-The interpretation distinguishes these observations from recovered
-facts, a semantic half-life, validated states, or permanent regimes.
-A half-life, a current between semantic states, and a validated
-Markov state model are not part of that contribution.
-The molecular-dynamics toolkit used in an early stage
-\citep{wu2020vampnets,paul2019core} is recorded in
-Section~\ref{sec:not} because the required validation failed.
+\paragraph{Long-run interpretation.}
+\citet{zekri2024} derive uniqueness of a stationary distribution for a finite-window token chain under full-support sampling assumptions. Our block restarts, potential sampling restrictions and failure rule preclude direct application of this result. Even under uniqueness, finite trajectories can remain separated for a long time.
 
 \section{Methods}
 \label{sec:methods}
 
-\subsection{Block re-prompt after attempts to finish}
+\subsection{The observation clock}
 \label{sec:process}
 
-Protocol P1 sends $\mathrm{Tail}_W$ as a new prompt at every step.
-It is the only protocol in the results below.
-A native sliding mask with a continuous key--value cache, protocol P2,
-was not measured.
-During one call the model can attend to tokens it has just produced
-inside that same block, up to $B$ tokens, so P1 is also not a
-token-by-token slide.
-Conclusions apply to this self-continuation.
-They do not automatically describe ordinary chat, tool-using agents, or
-a cache that is only trimmed at the left edge.
+Let $W$ denote the imposed window and $B$ the requested block size in generator tokens. In protocol P1 each call starts from a fresh prompt $X_k$ with reset positions and no key--value cache carried across calls. For an ideal token interface the update is
+\begin{equation}
+  Y_k \sim P_\theta(\,\cdot\mid X_k,B,\pi_k),\qquad
+  |Y_k|\le B,\qquad
+  X_{k+1}=\operatorname{Tail}_W(X_k\oplus Y_k),
+  \label{eq:kernel}
+\end{equation}
+where $\pi_k$ denotes the sampling settings and random input. The tail keeps at most $W$ tokens. Within a call the model can condition on tokens generated earlier in the same block as well as the prompt for that call. Continuous sliding attention with cache eviction (P2) was not measured.
 
-The harness does not treat end-of-sequence as the end of a trajectory.
-On the occupancy panel, domain trajectories in the last quarter of the
-run have mean block fill $0.853$ with interval $[0.756, 0.936]$ and a mean
-fraction of calls ending other than by the length limit of $0.359$. % artifacts/stage-5/occupancy/protocol_by_quarter.csv @ s5-lock-occupancy-20260905T164327Z-6780902f
-Generation continues because the stop is overridden.
-No provider-side minimum-token floor is applied.
+We count generated tokens $T$ from the beginning of the output, excluding the initial text. One turnover is $W$ tokens. For an initial text of length $\ell$ within the window, the ideal window first fills after $W-\ell$ generated tokens. All original positions have left the ideal tail at $T=W$. A block crossing this boundary still depends on its starting input. Direct removal takes effect at the next fresh call.
 
-The analysis unit is a chunk of $1024$ generator tokens, non-overlapping,
-cut from the generated stream only. % artifacts/stage-12/tau_escape/tau_escape.meta.json @ s12-degeneracy-20261106T093507Z-3ee9909a
-The seed is not part of a chunk.
-Turnover is $T/W$.
-A last-band contrast at turnover band $12$ is a measurement after the
-horizon, which is turnover $1$.
-It is not evidence that the lock began after the horizon.
+The implementation concatenates text, retokenises it and decodes the retained tail. It counts the increase in tokenised length before trimming. Tokens can merge across the join, and encoding a decoded tail can change its IDs. We therefore call $T=W$ the \emph{nominal eviction boundary}. An independently chunked output can lack its last chunk even when the generation counter reaches its target. % docs/methodology.md @ ADR-0020; src/semantic_afterlife/generation/window.py
 
-\subsection{Two designs, one kernel}
+After a nonempty early stop we submit the new tail again. An empty or whitespace-only response leads to a retry with a new sampling seed at the same step. Five consecutive empty responses terminate the trajectory as a failure. Completion means reaching the output target under this restart policy. Natural end-of-sequence (EOS) behaviour in an uninterrupted session would answer a different question. % artifacts/stage-10/empty_completions/empty_completions.csv @ s10-paperb-olmo-dpo-nf4-20260918T000412Z-64ad9f9f; src/semantic_afterlife/generation/trajectory.py
+
+\subsection{Prompts and checkpoints}
 \label{sec:designs}
 
-Both designs use Equation~\eqref{eq:kernel} with $W{=}4096$ and
-$B{=}1024$, so $B/W{=}0.25$, at temperature $0.3$. % configs/stages/stage5_lock_occupancy_replication.yaml @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb; configs/stages/stage9_qwen/_base.yaml @ s9-paperb-qwen-base-nf4-20260912T014645Z-f55767bc
-They are not pooled.
+The two main designs used $W{=}4096$, $B{=}1024$, $B/W{=}0.25$, temperature $0.3$ and requested top-$p$ of $1$. The short-run target was $12W=49{,}152$ generated tokens. The realised stride was the increment from each response. We applied no minimum-length constraint. % configs/stages/stage5_lock_occupancy_replication.yaml @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb; configs/stages/stage9_qwen/_base.yaml @ s9-paperb-qwen-base-nf4-20260912T014645Z-f55767bc
 
-The occupancy panel uses the hosted instruct generator
-\texttt{or-qwen3-8b}, continuation mechanism \texttt{raw\_completion},
-served provider Alibaba on completed steps, and a target of twelve
-turnovers. % configs/stages/stage5_lock_occupancy.yaml @ s5-lock-occupancy-20260905T164327Z-6780902f
-Ten domain texts are each run twice.
-Twin texts are a separate, underpowered contrast and are not a headline.
-The panel was generated twice.
-The second generate is the replication used as evidence in
-Section~\ref{sec:dependence}. % docs/decisions/ADR-0022-occupancy-replication-panel.md @ ADR-0022
-The first generate's embedding directories are not recoverable
-(Section~\ref{sec:archival}).
+We used one English passage for each of ten labels covering physics, finance, biology, war, love, a recipe, programming, philosophy, surrealism and noise. These fixed texts vary jointly in vocabulary, subject and form. We use \emph{prompt} for the initial text and \emph{replicate} for a stochastic continuation of that text. % configs/seeds/seed_bank_v1.yaml @ ADR-0026
 
-The family matrix is local.
-Base and post-trained checkpoints receive the same seed bytes
-(\texttt{raw\_bytes}).
-The primary quantisation is NF4.
-INT8 rows are limited concordance controls.
-The prescribed horizon is twelve turnovers, $T{=}49152$ tokens. % artifacts/stage-13/gt_published/gt_published.meta.json @ s13-paperb-synthesis-20261107T085555Z-c0f6b853
-Families are Qwen3-8B Base and Instruct, OLMo-3-7B along Base, SFT,
-DPO, and RLVR, Ministral-3-8B Base and Instruct, and Gemma-4-12B Base
-and the instruction-tuned checkpoint.
-Each NF4 cell contains ten fixed seed texts with four stochastic
-descendants per text, giving forty planned trajectories. % artifacts/stage-9/generate_status/generate_status.csv @ s9-paperb-qwen-base-nf4-20260912T014645Z-f55767bc; artifacts/stage-9/locks_by_seed/locks_by_seed.csv @ s9-paperb-qwen-base-nf4-20260912T014645Z-f55767bc
-A trajectory that terminates after repeated empty completions stays in the completion
-count.
-It is a failure to reach the horizon, not an unlocked success.
-A later cohort continues eight already-locked cells far beyond twelve
-turnovers (Section~\ref{sec:long}).
+\paragraph{Hosted panel.}
+We requested \texttt{raw\_completion} from Qwen3-8B Instruct with Alibaba as the serving provider, twice per prompt. A separate set of paired narratives tested small changes to initial text. The first panel reused the physics and surrealism runs from an earlier experiment. The replication generated all trajectories anew on the same bank. We keep its results separate from the first panel. % docs/stages/stage-5/REPORT.md; configs/stages/stage5_lock_occupancy_replication.yaml @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb
 
-The seed bank has one continuation-shaped text per domain label.
-Topic, lexicon, and register travel together.
-A gap between seeds is dependence on that initial text.
-It does not separate meaning from style. % docs/decisions/ADR-0026-seed-bank-v1-rationale-not-identification.md @ ADR-0026
+\paragraph{Local panel.}
+The checkpoints in Table~\ref{tab:completion} received identical initial passage bytes without a chat template. We used four replicates per prompt, giving forty planned trajectories per checkpoint under four-bit NF4 quantisation. OLMo includes intermediate supervised (SFT) and preference-optimised (DPO) checkpoints and the final Instruct model (RLVR). We did not override top-$k$ or the repetition penalty. The local backend passed one EOS identifier to the generator and trimmed the returned sequence at the first recognised EOS. % src/semantic_afterlife/providers/local.py; artifacts/stage-13/completion/completion.csv @ s13-paperb-synthesis-20261107T085555Z-c0f6b853; configs/models/generators_local_paperb.yaml
 
-\subsection{Completion, lock, gap, and escape}
+\subsection{Textual events}
 \label{sec:measures}
 
-Four quantities are reported separately.
+We divide generated text into non-overlapping chunks of $1024$ generator tokens. Within each chunk we lowercase the text and extract runs of letters or digits. If $N$ word trigrams contain $K$ distinct types, the repetition fraction is $1-K/N$, set to zero with fewer than four words. The chunk flag is on for a fraction $\geq 0.083$. This cut came from the $99$th percentile of chunks of English prose by Carroll and Darwin. It has no established false-alarm rate for code, punctuation or other tokenisers. % artifacts/stage-1/degeneracy/degeneracy_verdicts.meta.json @ s1-degeneracy-20260831T070038Z-b2f6f0c9; src/semantic_afterlife/analysis/degeneracy.py
 
-Completion is the number of planned trajectories whose status is
-completed at the prescribed token horizon.
-It is not the lock rate among those that finished.
+The hosted classifier labels a trajectory degenerate if at least half of its chunks ending after $W$ carry the flag or if the median pairwise Jaccard similarity between sets of five-word shingles in its second half reaches $0.0122$. The Jaccard cutoff came from the $99.9$th percentile of individual English prose pairs, although here it is applied to a median. This retrospective verdict cannot date onset. % docs/stages/stage-5/REPORT.md @ s5-degeneracy-20260906T030145Z-deb4c3bd; src/semantic_afterlife/analysis/degeneracy.py
 
-A textual repetition lock is a surface verdict.
-A chunk is looping when its $3$-gram repetition rate exceeds $0.083$,
-the $99$th percentile of a Carroll-and-Darwin reference at the same
-chunk size. % artifacts/stage-1/degeneracy/degeneracy_verdicts.meta.json @ s1-degeneracy-20260831T070038Z-b2f6f0c9
-A trajectory is degenerate when at least half of its post-horizon chunks
-are looping, or when the median late-window shingle Jaccard reaches
-$0.0122$. % docs/stages/stage-5/REPORT.md @ s5-degeneracy-20260906T030145Z-deb4c3bd
-These are alternative criteria.
-On the family matrix a lock is confirmed after three consecutive
-chunk rows have the per-chunk looping flag.
-Three chunks of $1024$ tokens are $0.75$ turnover, which is the earliest
-time the rule can fire. % artifacts/stage-12/tau_escape/tau_escape.meta.json @ s12-degeneracy-20261106T093507Z-3ee9909a
-The rule reports a near-recurrent textual regime.
-It is not an exact period-$1$ test, and it is not a semantic state.
-Only a validated Markov macrostate would earn that name.
-None did (Section~\ref{sec:not}).
+The local event detector confirms a \emph{lock} at the end of three consecutive flagged chunks. The first subsequent run of three consecutive unflagged chunks confirms an \emph{exit} (escape). The earliest confirmation is $0.75$ turnover. The detector stops tracking transitions at the first exit. A new repetitive passage can replace the old one without clearing the flag, and punctuation alone can clear it without restoring useful prose. % artifacts/stage-12/tau_escape/tau_escape.meta.json @ s12-degeneracy-20261106T093507Z-3ee9909a; src/semantic_afterlife/analysis/persistence.py
 
-The seed-conditioned gap at a turnover band is
-$G = D_{\mathrm{between}} - D_{\mathrm{within}}$,
-with cosine distance on L2-normalised chunk embeddings.
-$D_{\mathrm{within}}$ averages pairs that share an initial text.
-$D_{\mathrm{between}}$ averages pairs that do not.
-A sign is established when the published $95\%$ interval excludes $0$.
-An interval that includes $0$ means the sign is not established.
-An unidentified band, with no between-seed pair, is not a sign flip and
-is not drawn as zero.
-The occupancy replication uses a multiplicity-preserving trajectory
-bootstrap. % artifacts/occupancy-replication/domain_separation_last_band.meta.json @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb
-The family matrix uses a seed-cluster bootstrap that resamples initial
-texts and preserves the multiplicity of their descendants.
-Chunks are not treated as independent replicates.
-Leave-one-seed-out analyses accompany the eligible cells; sparse cells
-that do not support this analysis remain labelled as such. % artifacts/stage-9/loo/persistence_loo_all.csv @ s9-persistence-local-bge-m3-20260916T051913Z-8e329e7d; artifacts/stage-10/loo/persistence_loo_all.csv @ s10-persistence-local-bge-m3-20260918T183606Z-ae5ce920
-The two intervals are not the same estimator and are not pooled.
-Representation spaces are BGE-M3 and Qwen3-Embedding-8B on the family
-matrix, and those two plus Gemini-Embedding-001 on the occupancy panel.
-Spaces are not placed on one scale.
+\paragraph{Deviation from the plan.}
+The written plan specified three consecutive turnovers with a degeneracy verdict. The implementation uses three consecutive \emph{chunks} and the within-chunk flag alone. We report the implemented rule throughout, including for selection into extended follow-up. Neither the alternative event times nor the cohort that the planned rule would have selected are known. % docs/decisions/ADR-0025-persistence-metrics-and-horizon-ladder.md @ ADR-0025; docs/stages/stage-12/PLAN.md; docs/stages/stage-12/REPORT.md @ s12-paperb-l2-mb-physics-s1-20260926T000516Z-6c25fa59
 
-Escape requires three consecutive non-looping chunk rows after a
-confirmed lock. % artifacts/stage-12/tau_escape/tau_escape.meta.json @ s12-degeneracy-20261106T093507Z-3ee9909a
-On the long cohort the clock starts at the first token of the
-twelve-turnover series.
-$\tau_{\mathrm{escape}}$ is blank when no escape is confirmed.
-The censoring time is the common stop, not an estimated mean.
+A further eligibility condition applies locally. The analysis first requires an embedding record with at least eight chunks, then evaluates the textual flags for eligible trajectories. Shorter records may already contain an event. Their omission is a restriction on observability. Partial trajectories long enough to qualify can enter the event table even if they never reach the output target. % artifacts/stage-11/gt_last_band/gt_last_band.csv @ s11-persistence-local-bge-m3-20260923T062748Z-2df1fa2a; src/semantic_afterlife/analysis/persistence.py; src/semantic_afterlife/cli.py
 
-\subsection{What can be recomputed}
+\subsection{Separation by initial text}
+\label{sec:gap}
+
+For unit-normalised chunk embeddings $z$ and $z'$, let $d(z,z')=1-z^\top z'$. In band $t$ let $P_w(t)$ and $P_b(t)$ index the observed comparisons between distinct trajectories with the same and different prompts, respectively. Write $d_{ij}$ for the distance in one comparison. We report the gap
+\begin{equation}
+  G_t = D_{\mathrm{between}}(t)-D_{\mathrm{within}}(t)
+      = \frac{\sum_{(i,j)\in P_b(t)} d_{ij}}{|P_b(t)|}
+       -\frac{\sum_{(i,j)\in P_w(t)} d_{ij}}{|P_w(t)|}.
+  \label{eq:gap}
+\end{equation}
+A positive gap means the observed same-prompt pairs are closer on average. If either set is empty the gap is undefined. At a single position a prompt with $m_i$ available trajectories contributes $\binom{m_i}{2}$ within-prompt pairs and contributes $m_i m_j$ pairs with prompt $j$. A lone survivor contributes only to the between-prompt term.
+
+The hosted analysis compares chunks at matching indices and groups observations into bands of two turnovers. The local analysis uses bands of one turnover and averages all cross-trajectory chunk distances within a band for each trajectory pair. Both assign a chunk by its end time. At the target, band $12$ has room for only the final full chunk of each available trajectory. It is a snapshot at the boundary. The preceding hosted band $[10,12)$ spans many chunk positions. % artifacts/occupancy-replication/domain_separation_per_band.csv @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb; artifacts/stage-13/gt_published/gt_published.csv @ s13-paperb-synthesis-20261107T085555Z-c0f6b853
+
+Replicate indices were reused across prompts. Requests with matching index, step and retry shared a requested sampling seed. Within-prompt comparisons always use different indices. Between-prompt comparisons mix matched and unmatched indices. If the sampler couples draws across prompts, this asymmetry can affect the gap in an unknown direction. % configs/stages/stage9_qwen/_base.yaml @ s9-paperb-qwen-base-nf4-20260912T014645Z-f55767bc; src/semantic_afterlife/generation/trajectory.py
+
+\paragraph{Uncertainty.}
+In the hosted replication the trajectory bootstrap weights each original pair by the product of the two sampling multiplicities. Undefined draws are omitted. We quote the nominal $95\%$ ranges as measures of sensitivity to reweighting this panel. Pairs share trajectories and the prompts are fixed. We make no coverage or simultaneous significance claim across spaces. % artifacts/occupancy-replication/domain_separation_last_band.meta.json @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb
+
+The local analysis used a different bootstrap. Repeated draws of a prompt assigned new labels to identical copies of its trajectories. In the final one-chunk band the between-prompt term could then compare a trajectory with itself at zero distance. Even a panel with one surviving prompt could yield numerical bounds. We withdraw these intervals and all inferences based on them. The original point estimates use distinct trajectories and retain the original prompt labels. % artifacts/stage-10/gt_last_band/gt_last_band.csv @ s10-paperb-olmo-dpo-nf4-20260918T000412Z-64ad9f9f; src/semantic_afterlife/analysis/persistence.py
+
+\subsection{Available evidence}
 \label{sec:archival}
 
-Named run directories for the first occupancy generate and its
-embeddings are gone. % docs/decisions/ADR-0021-occupancy-record-not-recoverable.md @ ADR-0021
-The committed last-band intervals from that panel are archival analysis
-outputs.
-They cannot be recomputed from the original vectors, and a new draw
-does not restore them.
-The replication is a new $28$-trajectory generate. % artifacts/occupancy-replication/README.md @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb
-It is the primary evidence for the occupancy gap.
-The archival intervals remain in Section~\ref{sec:dependence} as a
-historical record of that one panel.
-Loss of those directories does not license a claim that every earlier
-number in the project is unreproducible.
+The original hosted generation and embedding directories are unavailable. Its summary tables survive. Individual chunk distances and their bootstrap analysis cannot be recomputed from the missing vectors. A new draw does not restore the missing vectors. We report the first panel for historical comparison and use the separately generated replication for the main comparison. The loss is documented in the project record (ADR-0021). % docs/decisions/ADR-0021-occupancy-record-not-recoverable.md @ ADR-0021
 
 \section{Results}
 \label{sec:results}
 
-\subsection{Repetition, often confirmed before the horizon}
+\subsection{Repetition can precede eviction}
 \label{sec:repetition}
 
-On the occupancy panel, $19/20$ domain trajectories meet the lock rule,
-and $10/10$ domain seeds have at least one lock. % artifacts/stage-5/occupancy/lock_rate_by_seed.csv @ s5-degeneracy-20260906T030145Z-deb4c3bd
-The trajectory that does not lock is one of the two \texttt{love} runs
-($1/2$). % artifacts/stage-5/occupancy/lock_rate_by_seed.csv @ s5-degeneracy-20260906T030145Z-deb4c3bd
-A Clopper--Pearson interval for $19/20$ is $[0.751, 0.999]$. % artifacts/tmlr-correctness/headline_audit.json @ ADR-0019
-This is one instruct generator, one protocol, and temperature $0.3$. % configs/stages/stage5_lock_occupancy.yaml @ s5-lock-occupancy-20260905T164327Z-6780902f
-It is not a frequency for language models as a class.
-On a separate hosted axis at the same $W$, with $n{=}4$ per cell,
-\texttt{or-gemma-4-31b} is $0/4$ at both temperature $0.3$ and
-temperature $1.0$, while \texttt{or-gpt-oss-120b} is $4/4$ at both. % artifacts/stage-2/model-axis/rates/fixed_point_rates_by_temperature.csv @ s2-rates-20260901T125506Z-41d2e88e
+In the local Qwen3-8B NF4 panel, $67/69$ completed trajectories met the lock rule at $0.75$ turnover, including all $31/31$ Base and $36/38$ Instruct completions. The remaining two met it at $1.00$. None had a confirmed exit through the short horizon. The pile-up at the earliest observable time leaves the exact onset unresolved. For most trajectories the retrospectively assigned confirmation time preceded nominal eviction. % artifacts/stage-9/locks/persistence_locks_all.csv @ s9-paperb-qwen-base-nf4-20260912T014645Z-f55767bc; s9-paperb-qwen-instruct-nf4-20260911T054758Z-c54e2ab6
 
-The family-matrix lock table for Qwen3-8B shows when the flag fires.
-After collapsing the two embedding copies of each trajectory, all $86$
-completed trajectories are confirmed locks and none has a confirmed
-escape through twelve turnovers. % artifacts/stage-9/locks/persistence_locks_all.csv @ s9-paperb-qwen-base-nf4-20260912T014645Z-f55767bc
-Of the $69$ NF4 trajectories, $67$ are confirmed at $0.75$ turnover
-(Base $31/31$, Instruct $36/38$) and the other two Instruct
-trajectories at $1.00$. % artifacts/stage-9/locks/persistence_locks_all.csv @ s9-paperb-qwen-instruct-nf4-20260911T054758Z-c54e2ab6
-Full eviction is turnover $1$.
-The value $0.75$ is also the floor of the confirmation rule.
-The table therefore records repetition that the rule can mark before
-the seed has fully left the window, or, for two trajectories, as that
-exit occurs.
-It does not record a regime that is first detected only after the
-horizon.
-The same file's smaller INT8 rows are $16/17$ at $0.75$ and $1/17$ at
-$1.00$, which is the same pair of times and not a separate onset
-result. % artifacts/stage-9/locks/persistence_locks_all.csv @ s9-paperb-qwen-base-int8-20260914T091655Z-11069a87
+In the first hosted panel, $19/20$ trajectories from the ten prompts met the retrospective degeneracy criterion. The archived Clopper--Pearson interval is $[0.751, 0.999]$ under an independent common-probability Bernoulli model. The design with fixed prompts and replicated draws does not ensure these assumptions. % artifacts/stage-5/occupancy/lock_rate_by_seed.csv @ s5-degeneracy-20260906T030145Z-deb4c3bd; artifacts/tmlr-correctness/headline_audit.json @ ADR-0019
+Restarts mattered even late in generation. In the last quarter of recorded steps per trajectory, the mean share ending for a reason other than the length limit was $0.359$. % artifacts/stage-5/occupancy/protocol_by_quarter.csv @ s5-lock-occupancy-20260905T164327Z-6780902f
 
-\subsection{Dependence on the initial text}
+A separate hosted screen used a fixed-point diagnostic with $n{=}4$ per condition. At temperatures $0.3$ and $1.0$, Gemma-4-31B scored $0/4$ at each temperature and GPT-OSS-120B scored $4/4$ at each. This small screen used a different endpoint and supplies no onset times for the local detector. % artifacts/stage-2/model-axis/rates/fixed_point_rates_by_temperature.csv @ s2-rates-20260901T125506Z-41d2e88e
+
+\subsection{What the last chunk retains}
 \label{sec:dependence}
 
-The primary evidence is the occupancy replication.
-The design has ten fixed domain texts and twenty planned domain
-trajectories. % artifacts/occupancy-replication/domain_separation_last_band.csv @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb
-Last-band gaps are positive in all three representation spaces
-(Table~\ref{tab:repl}).
-In BGE-M3 the gap is $0.208$ with interval $[0.091, 0.314]$. % artifacts/occupancy-replication/domain_separation_last_band.csv @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb
-Qwen3-Embedding-8B is $0.400$ $[0.221, 0.590]$. % artifacts/occupancy-replication/domain_separation_last_band.csv @ s5-embed-lock-occupancy-repl-20260907T175131Z-4e48f831
-Gemini-Embedding-001 is $0.152$ $[0.073, 0.239]$. % artifacts/occupancy-replication/domain_separation_last_band.csv @ s6-embed-third-space-20260907T181515Z-bcde0a11
-Each interval excludes $0$ from above.
-Levels are not interchangeable across spaces.
-Four domain trajectories stop at $47$ chunks rather than $48$, so the
-last band has $n_{\mathrm{within}}{=}6$ rather than a full within-seed
-pair set. % artifacts/occupancy-replication/domain_separation_last_band.meta.json @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb
-Band $10$ still excludes $0$ on the full pair set.
-It is not the pre-registered last-band number. % artifacts/occupancy-replication/domain_separation_per_band.csv @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb
+The primary evidence is the occupancy replication (Table~\ref{tab:repl}). The retrospective verdict was positive for $20/20$ trajectories. Within that panel same-prompt pairs were closer on average in each representation. Because all three representations encode the same outputs, this is a check on measurement choice within one experiment. % artifacts/occupancy-replication/degeneracy_verdicts.csv @ s5-degeneracy-20260907T175009Z-f5accf8a; artifacts/occupancy-replication/README.md @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb
 
-\begin{table}[t]
-  \centering
-  \caption{Primary occupancy evidence: last-band seed-conditioned gap on
-    the replication generate, ten domain texts, trajectory-bootstrap
-    $95\%$ interval. % artifacts/occupancy-replication/domain_separation_last_band.csv @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb
-    Separated means the interval excludes $0$ from above.
-    Last-band $n_{\mathrm{within}}{=}6$. % artifacts/occupancy-replication/missing_data.csv @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb
-    Generate \protect\path{s5-lock-occupancy-repl-20260907T091450Z-e8452acb}.}
-  \label{tab:repl}
-  \begin{tabular}{@{}lccc@{}}
-    \toprule
-    Space & gap & $95\%$ interval & separated \\
-    \midrule
-    BGE-M3 & $0.208$ & $[0.091, 0.314]$ & yes \\ % artifacts/occupancy-replication/domain_separation_last_band.csv @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb
-    Qwen3-Embedding-8B & $0.400$ & $[0.221, 0.590]$ & yes \\ % artifacts/occupancy-replication/domain_separation_last_band.csv @ s5-embed-lock-occupancy-repl-20260907T175131Z-4e48f831
-    Gemini-Embedding-001 & $0.152$ & $[0.073, 0.239]$ & yes \\ % artifacts/occupancy-replication/domain_separation_last_band.csv @ s6-embed-third-space-20260907T181515Z-bcde0a11
-    \bottomrule
-  \end{tabular}
+\begin{table}[htbp]
+\centering
+\caption{Hosted replication at $12W$. Cosine distances and their difference for $n_{\mathrm{within}}{=}6$ same-prompt and $114$ different-prompt pairs. Of $2000$ bootstrap draws, $1957$ yielded a defined gap in each space.} % artifacts/occupancy-replication/domain_separation_per_band.csv @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb
+\label{tab:repl}
+\smallskip
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Representation & $D_{\mathrm{within}}$ & $D_{\mathrm{between}}$ & $G$ & Nominal $95\%$ range \\
+\midrule
+BGE-M3 & $0.274$ & $0.482$ & $0.208$ & $[0.091, 0.314]$ \\ % artifacts/occupancy-replication/domain_separation_last_band.csv @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb
+Qwen3-Embedding-8B & $0.334$ & $0.734$ & $0.400$ & $[0.221, 0.590]$ \\ % artifacts/occupancy-replication/domain_separation_last_band.csv @ s5-embed-lock-occupancy-repl-20260907T175131Z-4e48f831
+Gemini-Embedding-001 & $0.172$ & $0.324$ & $0.152$ & $[0.073, 0.239]$ \\ % artifacts/occupancy-replication/domain_separation_last_band.csv @ s6-embed-third-space-20260907T181515Z-bcde0a11
+\bottomrule
+\end{tabular}
 \end{table}
 
-This is dependence on the initial condition after that text has left
-the window.
-Same-seed trajectories stay closer than different-seed trajectories.
-The gap does not show that the model remembers original facts, can
-recover the prompt, or preserves meaning apart from style.
-Related trajectories may simply continue similar families of
-repetitions.
-On this replication the degeneracy flag is true for $20/20$ domain
-trajectories, so the gap is a gap among locked runs. % artifacts/occupancy-replication/degeneracy_verdicts.csv @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb
+Only $16/20$ trajectories supplied a final chunk. Four had $47$ full chunks instead of $48$. The war, programming and philosophy runs completed generation. The noise run encountered a window protocol error one token short. Among retained records the first love replicate had two failed tokenizer round trips. We keep it in the published comparison and cannot guarantee exact token identity at those joins. % artifacts/occupancy-replication/missing_data.csv @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb; runs/s5/s5-lock-occupancy-repl-20260907T091450Z-e8452acb/events.jsonl; artifacts/occupancy-replication/last_band_seed_matrix.csv
+In each space the gap was smaller in the penultimate band than in the first (Figure~\ref{fig:hosted}). All prompts contributed to both terms in the penultimate band. That comparison covers a different time interval from the endpoint. % artifacts/occupancy-replication/domain_separation_per_band.csv @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb
 
-The first occupancy panel is historical
-(Table~\ref{tab:archival}).
-Its published intervals also exclude $0$ in the same three spaces, and
-a recomputation from the committed seed-pair matrix matches the
-published points to within $0.002$. % artifacts/tmlr-correctness/headline_audit.json @ ADR-0020
-Leave-one-seed-out gaps on that matrix stay positive; the smallest is
-$0.128$. % artifacts/tmlr-correctness/occupancy_leave_one_seed_out.csv @ ADR-0020
-Those checks use the committed matrix.
-They do not restore the trajectory-bootstrap intervals, because the
-embeddings are gone.
-Table~\ref{tab:archival} is not the primary evidence, and its intervals
-are not the replication's intervals.
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{occupancy-replication/domain_separation_vs_turnover.png}
+\caption{Hosted replication. Points show $G_t$ at each band start, with nominal $95\%$ trajectory-bootstrap ranges. The first band straddles eviction. The final point uses one chunk per available trajectory and only six within-prompt pairs. Changes in time coverage and pair composition preclude reading the last step as a rebound.} % artifacts/occupancy-replication/domain_separation_vs_turnover.meta.json @ s5-lock-occupancy-repl-20260907T091450Z-e8452acb; artifacts/occupancy-replication/domain_separation_per_band.csv
+\label{fig:hosted}
+\end{figure}
 
-\begin{table}[t]
-  \centering
-  \caption{Historical occupancy panel.
-    Published last-band intervals from the first generate.
-    Source vectors are not recoverable (ADR-0021). % docs/decisions/ADR-0021-occupancy-record-not-recoverable.md @ ADR-0021
-    Not the primary evidence; do not substitute these intervals for
-    Table~\ref{tab:repl}.
-    $n_{\mathrm{within}}{=}9$.} % artifacts/stage-6/occupancy/domain_separation_last_band.csv @ s6-embed-third-space-20260906T082301Z-588eff8f
-  \label{tab:archival}
-  \begin{tabular}{@{}lccc@{}}
-    \toprule
-    Space & gap & $95\%$ interval & separated \\
-    \midrule
-    BGE-M3 & $0.201$ & $[0.065, 0.332]$ & yes \\ % artifacts/stage-6/occupancy/domain_separation_last_band.csv @ s5-lock-occupancy-20260905T164327Z-6780902f
-    Qwen3-Embedding-8B & $0.390$ & $[0.151, 0.593]$ & yes \\ % artifacts/stage-6/occupancy/domain_separation_last_band.csv @ s5-lock-occupancy-20260905T164327Z-6780902f
-    Gemini-Embedding-001 & $0.150$ & $[0.029, 0.266]$ & yes \\ % artifacts/stage-6/occupancy/domain_separation_last_band.csv @ s6-embed-third-space-20260906T082301Z-588eff8f
-    \bottomrule
-  \end{tabular}
+The first panel (Table~\ref{tab:archival}) is not the primary evidence. Its similar pattern puts the replication in context. Neither panel tests whether a reader can recover a fact from the prompt. Two descendants that recycle similar terms can be close even when they contradict one another.
+
+\begin{table}[htbp]
+\centering
+\caption{Archival hosted panel at $12W$ with $n_{\mathrm{within}}{=}9$ and $162$ between-prompt pairs. Ranges as originally reported. The underlying vectors are unavailable.} % artifacts/stage-6/occupancy/domain_separation_per_band.csv @ s6-embed-third-space-20260906T082301Z-588eff8f
+\label{tab:archival}
+\smallskip
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Representation & $D_{\mathrm{within}}$ & $D_{\mathrm{between}}$ & $G$ & Archival $95\%$ range \\
+\midrule
+BGE-M3 & $0.288$ & $0.489$ & $0.201$ & $[0.065, 0.332]$ \\ % artifacts/stage-6/occupancy/domain_separation_last_band.csv @ s5-embed-lock-occupancy-20260906T030125Z-eab6e484
+Qwen3-Embedding-8B & $0.347$ & $0.737$ & $0.390$ & $[0.151, 0.593]$ \\ % artifacts/stage-6/occupancy/domain_separation_last_band.csv @ s5-embed-lock-occupancy-20260906T030125Z-eab6e484
+Gemini-Embedding-001 & $0.200$ & $0.350$ & $0.150$ & $[0.029, 0.266]$ \\ % artifacts/stage-6/occupancy/domain_separation_last_band.csv @ s6-embed-third-space-20260906T082301Z-588eff8f
+\bottomrule
+\end{tabular}
 \end{table}
 
-\subsection{Families and checkpoints}
+\subsection{Which trajectories enter the comparison?}
 \label{sec:families}
 
-Completion at $49152$ tokens is a different fact from the lock among
-runs that get there
-(Table~\ref{tab:completion}).
-The rows are not a pooled frequency and not one effect of instruction
-tuning.
-Identical or neighbouring completion counts are not a demonstrated
-equivalence.
+Table~\ref{tab:completion} follows each checkpoint from planned runs to observable events and then to pairs at the last band. We do not pool checkpoints. A near match in completion counts does not establish equivalence.
 
-\begin{table}[t]
-  \centering
-  \caption{Completed trajectories at the twelve-turnover horizon,
-    NF4, temperature $0.3$, $W{=}4096$, forty planned per cell.
-    Empty completions remain in the denominator.} % artifacts/stage-9/generate_status/generate_status.md @ s9-paperb-qwen-base-nf4-20260912T014645Z-f55767bc
-  \label{tab:completion}
-  \begin{tabular}{@{}llc@{}}
-    \toprule
-    Family & Checkpoint & Completed \\
-    \midrule
-    Qwen3-8B & Base & $31/40$ \\ % artifacts/stage-9/generate_status/generate_status.csv @ s9-paperb-qwen-base-nf4-20260912T014645Z-f55767bc
-    Qwen3-8B & Instruct & $38/40$ \\ % artifacts/stage-9/generate_status/generate_status.csv @ s9-paperb-qwen-instruct-nf4-20260911T054758Z-c54e2ab6
-    OLMo-3-7B & Base & $27/40$ \\ % artifacts/stage-10/generate_status/generate_status.csv @ s10-paperb-olmo-base-nf4-20260916T204957Z-6d7b4be3
-    OLMo-3-7B & SFT & $19/40$ \\ % artifacts/stage-10/generate_status/generate_status.csv @ s10-paperb-olmo-sft-nf4-20260917T142201Z-2b7b5b6e
-    OLMo-3-7B & DPO & $3/40$ \\ % artifacts/stage-10/generate_status/generate_status.csv @ s10-paperb-olmo-dpo-nf4-20260918T000412Z-64ad9f9f
-    OLMo-3-7B & RLVR & $4/40$ \\ % artifacts/stage-10/generate_status/generate_status.csv @ s10-paperb-olmo-rlvr-nf4-20260918T022536Z-30b5b3fc
-    Ministral-3-8B & Base & $40/40$ \\ % artifacts/stage-11/generate_status/generate_status.csv @ s11-paperb-ministral-base-nf4-20260919T130616Z-5896956b
-    Ministral-3-8B & Instruct & $40/40$ \\ % artifacts/stage-11/generate_status/generate_status.csv @ s11-paperb-ministral-instruct-nf4-20260920T065557Z-a3093ea2
-    Gemma-4-12B & Base & $38/40$ \\ % artifacts/stage-11/generate_status/generate_status.csv @ s11-paperb-gemma4-base-nf4-20260921T003925Z-6cae9981
-    Gemma-4-12B & instruction-tuned & $0/40$ \\ % artifacts/stage-11/generate_status/generate_status.csv @ s11-paperb-gemma4-it-nf4-20260922T160427Z-3b5b9427
-    \bottomrule
-  \end{tabular}
+\begin{table}[htbp]
+\centering
+\caption{Local NF4 generation. Every trajectory eligible for event analysis reached a lock. Exits count the first confirmed exit per trajectory. The next two columns count pairs within and between prompts at $12W$. The last columns give descriptive $G$ in BGE-M3 and Qwen3-Embedding-8B. A dash means the contrast is undefined.} % artifacts/stage-13/completion/completion.csv @ s13-paperb-synthesis-20261107T085555Z-c0f6b853; artifacts/stage-13/gt_published/gt_published.csv
+\label{tab:completion}
+\smallskip
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrrrrrr@{}}
+\toprule
+Family & Variant & Reached $12W$ & Locks & Exits & Within & Between & BGE & Qwen \\
+\midrule
+Qwen3-8B & Base & $31/40$ & $31$ & $0$ & $40$ & $425$ & $0.147591$ & $0.233299$ \\ % artifacts/stage-9/generate_status/generate_status.csv @ s9-paperb-qwen-base-nf4-20260912T014645Z-f55767bc; artifacts/stage-9/gt_last_band/gt_last_band.csv @ s9-persistence-local-bge-m3-20260916T051913Z-8e329e7d; s9-persistence-qwen3-embed-8b-20260916T053841Z-2cf3242d
+Qwen3-8B & Instruct & $38/40$ & $38$ & $0$ & $54$ & $649$ & $0.151367$ & $0.304616$ \\ % artifacts/stage-9/generate_status/generate_status.csv @ s9-paperb-qwen-instruct-nf4-20260911T054758Z-c54e2ab6; artifacts/stage-9/gt_last_band/gt_last_band.csv @ s9-persistence-local-bge-m3-20260916T051228Z-954b0c16; s9-persistence-qwen3-embed-8b-20260916T052454Z-c734ab5c
+\addlinespace[2pt]
+OLMo-3-7B & Base & $27/40$ & $27$ & $0$ & $31$ & $320$ & $0.0943909$ & $0.189111$ \\ % artifacts/stage-10/generate_status/generate_status.csv @ s10-paperb-olmo-base-nf4-20260916T204957Z-6d7b4be3; artifacts/stage-10/gt_last_band/gt_last_band.csv @ s10-persistence-local-bge-m3-20260918T183606Z-ae5ce920; s10-persistence-qwen3-embed-8b-20260918T184328Z-1b7980c4
+OLMo-3-7B & SFT & $19/40$ & $20$ & $0$ & $20$ & $151$ & $0.10178$ & $0.1757$ \\ % artifacts/stage-10/generate_status/generate_status.csv @ s10-paperb-olmo-sft-nf4-20260917T142201Z-2b7b5b6e; artifacts/stage-10/gt_last_band/gt_last_band.csv @ s10-persistence-local-bge-m3-20260918T183928Z-a488eb25; s10-persistence-qwen3-embed-8b-20260918T185049Z-b74539c2
+OLMo-3-7B & DPO & $3/40$ & $5$ & $0$ & $3$ & $0$ & --- & --- \\ % artifacts/stage-10/generate_status/generate_status.csv @ s10-paperb-olmo-dpo-nf4-20260918T000412Z-64ad9f9f; artifacts/stage-10/gt_last_band/gt_last_band.csv @ s10-persistence-local-bge-m3-20260918T184127Z-8281a4d8; s10-persistence-qwen3-embed-8b-20260918T185457Z-fb071b6d
+OLMo-3-7B & RLVR & $4/40$ & $5$ & $0$ & $3$ & $3$ & $0.201503$ & $0.334629$ \\ % artifacts/stage-10/generate_status/generate_status.csv @ s10-paperb-olmo-rlvr-nf4-20260918T022536Z-30b5b3fc; artifacts/stage-10/gt_last_band/gt_last_band.csv @ s10-persistence-local-bge-m3-20260918T184158Z-43802c37; s10-persistence-qwen3-embed-8b-20260918T185534Z-397f0bda
+\addlinespace[2pt]
+Ministral-3-8B & Base & $40/40$ & $40$ & $0$ & $60$ & $720$ & $0.138297$ & $0.239919$ \\ % artifacts/stage-11/generate_status/generate_status.csv @ s11-paperb-ministral-base-nf4-20260919T130616Z-5896956b; artifacts/stage-11/gt_last_band/gt_last_band.csv @ s11-persistence-local-bge-m3-20260923T062918Z-dae0ce66; s11-persistence-qwen3-embed-8b-20260923T070130Z-86af1f82
+Ministral-3-8B & Instruct & $40/40$ & $40$ & $4$ & $60$ & $720$ & $0.150187$ & $0.224079$ \\ % artifacts/stage-11/generate_status/generate_status.csv @ s11-paperb-ministral-instruct-nf4-20260920T065557Z-a3093ea2; artifacts/stage-11/gt_last_band/gt_last_band.csv @ s11-persistence-local-bge-m3-20260923T063656Z-6886eaac; s11-persistence-qwen3-embed-8b-20260923T071813Z-b961f325
+\addlinespace[2pt]
+Gemma-4-12B & Base & $38/40$ & $38$ & $15$ & $54$ & $649$ & $-0.010628$ & $0.0141659$ \\ % artifacts/stage-11/generate_status/generate_status.csv @ s11-paperb-gemma4-base-nf4-20260921T003925Z-6cae9981; artifacts/stage-11/gt_last_band/gt_last_band.csv @ s11-persistence-local-bge-m3-20260923T062042Z-c2f43426; s11-persistence-qwen3-embed-8b-20260923T064446Z-a78f5a51
+Gemma-4-12B & IT & $0/40$ & $8$ & $4$ & $0$ & $0$ & --- & --- \\ % artifacts/stage-11/generate_status/generate_status.csv @ s11-paperb-gemma4-it-nf4-20260922T160427Z-3b5b9427; artifacts/stage-11/gt_last_band/gt_last_band.csv @ s11-persistence-local-bge-m3-20260923T062748Z-2df1fa2a; s11-persistence-qwen3-embed-8b-20260923T065956Z-0b29cb7f
+\bottomrule
+\end{tabular}
 \end{table}
 
-Qwen3-8B Instruct reaches the horizon more often than Base ($38/40$
-against $31/40$). % artifacts/stage-9/generate_status/generate_status.csv @ s9-paperb-qwen-base-nf4-20260912T014645Z-f55767bc
-The nine Base failures and two Instruct failures are empty completions,
-kept in the sample. % artifacts/stage-9/generate_status/generate_status.csv @ s9-paperb-qwen-base-nf4-20260912T014645Z-f55767bc
-Which seeds survive also changes.
-Base \texttt{recipe} contributes four empty-completion failures and no
-lock-table row; Instruct \texttt{recipe} is $4/4$ locked. % artifacts/stage-9/empty_completions/empty_completions.csv @ s9-paperb-qwen-base-nf4-20260912T014645Z-f55767bc
-On the completers, the last-band interval excludes $0$ in both spaces,
-and the published lock table records no confirmed escape.
-Base BGE-M3 is $0.147591$ $[0.0691844, 0.158049]$; % artifacts/stage-13/gt_published/gt_published.csv @ s9-paperb-qwen-base-nf4-20260912T014645Z-f55767bc
-Instruct BGE-M3 is $0.151367$ $[0.0871001, 0.159001]$. % artifacts/stage-13/gt_published/gt_published.csv @ s9-paperb-qwen-instruct-nf4-20260911T054758Z-c54e2ab6
-Base Qwen3-Embedding-8B is $0.233299$ $[0.117225, 0.244196]$; % artifacts/stage-13/gt_published/gt_published.csv @ s9-paperb-qwen-base-nf4-20260912T014645Z-f55767bc
-Instruct Qwen3-Embedding-8B is $0.304616$ $[0.191654, 0.315201]$. % artifacts/stage-13/gt_published/gt_published.csv @ s9-paperb-qwen-instruct-nf4-20260911T054758Z-c54e2ab6
-Agreement of those signs is a statement about completers.
-It is not an equivalence of the two checkpoints, and it sits next to
-different completion counts.
+Ministral offers a comparison without differential completion. Both variants finished $40/40$ trajectories. Base had no confirmed exit and Instruct had four. A distinct pattern appears in Gemma IT. No trajectory reached $12W$, yet eight partial records qualified for event analysis and four contained an exit. Restricting that comparison to completed trajectories would hide every observed exit for this checkpoint. % artifacts/stage-11/gt_last_band/gt_last_band.csv @ s11-persistence-local-bge-m3-20260923T062748Z-2df1fa2a; artifacts/stage-11/generate_status/generate_status.csv @ s11-paperb-gemma4-it-nf4-20260922T160427Z-3b5b9427
 
-Along OLMo-3-7B the number of completed trajectories falls along the
-post-training line: $27$, $19$, $3$, and $4$ of $40$. % artifacts/stage-10/generate_status/generate_status.csv @ s10-paperb-olmo-base-nf4-20260916T204957Z-6d7b4be3
-At DPO and RLVR almost all planned runs fail before the horizon.
-Base intervals exclude $0$ in both spaces:
-BGE-M3 $0.0943909$ $[0.0287692, 0.107647]$, % artifacts/stage-13/gt_published/gt_published.csv @ s10-paperb-olmo-base-nf4-20260916T204957Z-6d7b4be3
-Qwen3-Embedding-8B $0.189111$ $[0.0861319, 0.221421]$. % artifacts/stage-13/gt_published/gt_published.csv @ s10-paperb-olmo-base-nf4-20260916T204957Z-6d7b4be3
-SFT is $0.10178$ $[-0.0069993, 0.121757]$ in BGE-M3, so that sign is
-not established, and $0.1757$ $[0.0342047, 0.205525]$ in
-Qwen3-Embedding-8B, where the interval excludes $0$. % artifacts/stage-13/gt_published/gt_published.csv @ s10-paperb-olmo-sft-nf4-20260917T142201Z-2b7b5b6e
-DPO has three within-seed pairs and no between-seed pair, so there is
-no last-band gap in either space. % artifacts/stage-13/gt_published/gt_published.csv @ s10-paperb-olmo-dpo-nf4-20260918T000412Z-64ad9f9f
-That unidentified band is not a negative gap.
-RLVR is $0.201503$ $[-0.134183, 0.201503]$ and
-$0.334629$ $[-0.147232, 0.334629]$. % artifacts/stage-13/gt_published/gt_published.csv @ s10-paperb-olmo-rlvr-nf4-20260918T022536Z-30b5b3fc
-Both intervals include $0$, so a positive gap is not established.
-The published table records no confirmed escape on these OLMo rows.
-With three or four completers, that escape count is not a rate to set
-beside Qwen.
+For OLMo, DPO has no between-prompt pair at the last band. RLVR has only three within-prompt and three between-prompt pairs. Ranking models by the magnitude of the gap would give these few observations the same standing as an entire panel. % artifacts/stage-10/gt_last_band/gt_last_band.csv @ s10-paperb-olmo-dpo-nf4-20260918T000412Z-64ad9f9f; s10-paperb-olmo-rlvr-nf4-20260918T022536Z-30b5b3fc
 
-Ministral-3-8B Base and Instruct both complete $40/40$. % artifacts/stage-11/generate_status/generate_status.csv @ s11-paperb-ministral-base-nf4-20260919T130616Z-5896956b
-This sample shows no completion difference.
-That equality is not a general null effect of instruction tuning, and
-it is not pooled with Qwen or OLMo.
-Last-band intervals exclude $0$ in both spaces.
-Base BGE-M3 is $0.138297$ $[0.0633819, 0.158376]$ with no confirmed
-escape in the published table; % artifacts/stage-13/gt_published/gt_published.csv @ s11-paperb-ministral-base-nf4-20260919T130616Z-5896956b
-Instruct BGE-M3 is $0.150187$ $[0.0840649, 0.158143]$ with four
-confirmed escapes. % artifacts/stage-13/gt_published/gt_published.csv @ s11-paperb-ministral-instruct-nf4-20260920T065557Z-a3093ea2
-Base Qwen3-Embedding-8B is $0.239919$ $[0.126587, 0.271944]$; % artifacts/stage-13/gt_published/gt_published.csv @ s11-paperb-ministral-base-nf4-20260919T130616Z-5896956b
-Instruct Qwen3-Embedding-8B is $0.224079$ $[0.139027, 0.228082]$. % artifacts/stage-13/gt_published/gt_published.csv @ s11-paperb-ministral-instruct-nf4-20260920T065557Z-a3093ea2
-A positive gap on this family coexists with a non-zero escape count on
-Instruct.
+For Gemma Base the descriptive estimates are $-0.010628$ in BGE and $0.0141659$ in Qwen. We make no inference about the sign in either representation. This comparison cannot isolate a causal role for attention architecture. % artifacts/stage-11/gt_last_band/gt_last_band.csv @ s11-paperb-gemma4-base-nf4-20260921T003925Z-6cae9981
 
-Gemma-4-12B is the boundary of the positive gap.
-Base completes $38/40$. % artifacts/stage-11/generate_status/generate_status.csv @ s11-paperb-gemma4-base-nf4-20260921T003925Z-6cae9981
-Base BGE-M3 is $-0.010628$ $[-0.0377395, -0.00608505]$. % artifacts/stage-13/gt_published/gt_published.csv @ s11-paperb-gemma4-base-nf4-20260921T003925Z-6cae9981
-The interval lies entirely below $0$: an established negative gap.
-Base Qwen3-Embedding-8B is $0.0141659$ $[-0.0208935, 0.0186512]$. % artifacts/stage-13/gt_published/gt_published.csv @ s11-paperb-gemma4-base-nf4-20260921T003925Z-6cae9981
-That interval includes $0$, so the sign is not established.
-A common cross-space sign is not established.
-The published Base row records $15$ confirmed escapes among the
-lock-table count that accompanies those $38$ completers. % artifacts/stage-13/gt_published/gt_published.csv @ s11-paperb-gemma4-base-nf4-20260921T003925Z-6cae9981
-The instruction-tuned checkpoint completes $0/40$. % artifacts/stage-11/generate_status/generate_status.csv @ s11-paperb-gemma4-it-nf4-20260922T160427Z-3b5b9427
-It has no last-band gap in either space.
-Absence of a point is not a sign flip.
-Nothing in the Gemma contrast identifies a causal role for attention
-layout.
-Figure~\ref{fig:families} collects the NF4 intervals.
-Cells with no last-band point are omitted there, not drawn at zero.
-
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\textwidth]{stage-13/gt_nf4/gt_nf4.png}
-  \caption{NF4 last-band seed-conditioned gap in the original embedding
-    space.
-    Rows are BGE-M3 and Qwen3-Embedding-8B and are not on one scale.
-    Columns are families and are not averaged.
-    Filled markers: the published interval excludes $0$.
-    Open markers: the interval includes $0$, so the sign is not
-    established.
-    OLMo DPO and Gemma instruction-tuned have no last-band point and are
-    omitted.
-    Assembly \protect\path{s13-paperb-synthesis-20261107T085555Z-c0f6b853}.} % artifacts/stage-13/gt_nf4/gt_nf4.meta.json @ s13-paperb-synthesis-20261107T085555Z-c0f6b853
-  \label{fig:families}
-\end{figure}
-
-\subsection{Selected locks observed for a long time}
+\subsection{Extended follow-up of selected trajectories}
 \label{sec:long}
 
-Eight continuations were taken from conditions that had already locked:
-Ministral-3-8B Base NF4 and Qwen3-8B Instruct NF4, seeds
-\texttt{physics} and \texttt{love}, descendants \texttt{s1} and
-\texttt{s2}. % artifacts/stage-12/tau_escape/tau_escape.meta.json @ s12-paperb-l2-mb-physics-s1-20260926T000516Z-6c25fa59
-The pre-specified selection rule ranked checkpoints by the number of
-trajectories still locked at the short horizon, then selected seeds and
-descendants by lock time and fixed tie-breaks. It therefore targets
-conditions that already showed persistent repetition, rather than a
-representative sample of initial texts. % docs/stages/stage-12/PLAN.md @ s12-paperb-l2-mb-physics-s1-20260926T000516Z-6c25fa59
-It is not a sample of language models, and the two families are counted
-rather than pooled into a rate.
-Each trajectory reaches $4{,}999{,}168$ original tokens, counted from
-the first token of the twelve-turnover series (L0). % artifacts/stage-12/tau_escape/tau_escape.data.parquet @ s12-paperb-l2-qi-physics-s1-20260926T125607Z-b0af1ba5
-The lock mark on every row is $0.75$ turnover. % artifacts/stage-12/tau_escape/tau_escape.data.parquet @ s12-paperb-l2-qi-physics-s1-20260926T125607Z-b0af1ba5
-There are $0/8$ confirmed escapes through this horizon. % artifacts/stage-12/tau_escape/tau_escape.data.parquet @ s12-paperb-l2-qi-physics-s1-20260926T125607Z-b0af1ba5
-$\tau_{\mathrm{escape}}$ is blank, and the censor flag is true.
-The common stop is $1220.5$ turnover, which is $1219.75$ turnovers
-after the lock mark. % artifacts/stage-12/tau_escape/tau_escape.data.parquet @ s12-paperb-l2-qi-physics-s1-20260926T125607Z-b0af1ba5
-Figure~\ref{fig:s12} shows that censoring time.
+Which repetitions persist if generation continues? The selection rule ranked checkpoints by the number of trajectories still in a lock at the end of the short run (L0). It then used lock times and fixed tie-breaks. The selected trajectories came from Ministral-3-8B Base and Qwen3-8B Instruct, each with two replicates of the physics and love prompts. Each retained tail supplied the input for one continuation. The extensions shared a sampling seed schedule. We do not pool the families to estimate a rate. % docs/stages/stage-12/PLAN.md @ s12-paperb-l2-mb-physics-s1-20260926T000516Z-6c25fa59; configs/stages/stage12_horizon/_base.yaml; docs/stages/stage-12/REPORT.md
 
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=0.86\textwidth]{build/figures/tau_escape_s12.pdf}
-  \caption{Censoring time for eight selected locks, on the clock that
-    starts at the first token of the twelve-turnover series.
-    All eight cells sit at turnover $1220.5$.
-    Dashed lines mark the lock mark at $0.75$ and the end of that
-    series at $12.0$.
-    No confirmed escape was observed through the common stop.
-    This is not an estimated mean escape time.} % artifacts/stage-13/tau_escape_s12/tau_escape_s12.meta.json @ s13-paperb-synthesis-20261107T085555Z-c0f6b853
-  \label{fig:s12}
+We observed $0/8$ confirmed exits through $4{,}999{,}168$ generated tokens per trajectory, counted from the first token of L0. All locks were confirmed at $0.75$ turnover. The observation ended at $1220.5$ turnovers, or $1219.75$ after confirmation (Figure~\ref{fig:s12}). Every full chunk in each extension was flagged. % artifacts/stage-12/tau_escape/tau_escape.data.parquet @ s12-paperb-l2-qi-physics-s1-20260926T125607Z-b0af1ba5; docs/stages/stage-12/REPORT.md @ s12-degeneracy-20261106T093507Z-3ee9909a
+
+The recorded minimum trigram repetition fraction was $0.9378$ on the first Qwen physics extension and at least $0.9528$ on each of the other seven. Even the smallest observed fraction was well above the $0.083$ cutoff. This observation applies only to the selected tails. % artifacts/stage-12/tau_escape/tau_escape.meta.json @ s12-paperb-l2-qi-physics-s1-20260926T125607Z-b0af1ba5; docs/stages/stage-12/REPORT.md
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.82\textwidth]{build/figures/tau_escape_s12.pdf}
+\caption{Follow-up of eight selected trajectories (S12). Row labels give the checkpoint, prompt and replicate. Each row ends at the same censoring time. Dashed lines mark first confirmation at $0.75$ and the selection boundary at $12$ turnovers. The endpoint records the limit of observation. No exit time was observed.} % artifacts/stage-13/tau_escape_s12/tau_escape_s12.meta.json @ s13-paperb-synthesis-20261107T085555Z-c0f6b853
+\label{fig:s12}
 \end{figure}
 
-The observation is strong for these eight locks: the surface regime
-that was already in place at $0.75$ turnover is still in place at the
-censoring time. % artifacts/stage-12/tau_escape/tau_escape.meta.json @ s12-paperb-l2-mb-physics-s1-20260926T000516Z-6c25fa59
-It does not estimate how often such a lock arises, it does not identify
-a mean time to escape, and it does not show that the regime is
-permanent.
-A blank escape time under right-censoring is the absence of an observed
-exit, not a proof of an absorbing state.
+Each record is right-censored. The experiment gives a lower bound on duration in these selected cases. It does not identify a mean time to escape and does not show that the regime is permanent. Persistence through a finite horizon is not a proof of an absorbing state.
 
-\subsection{What was not established}
+\subsection{Limits of the dynamical evidence}
 \label{sec:not}
 
-The programme also asked for a validated state model, a semantic
-half-life, a temperature boundary, and a dependence on $W$ that would
-deserve to be called a scaling law.
-Those results were not obtained.
-Failure to obtain them is not evidence that the phenomena are absent in
-every regime.
-It is a failure of these measurements, and the paper does not promote
-them to findings.
+On a separate, restricted sample of hosted instruction-tuned models under P1, the state-model analysis tested whether a partition of the embedding trajectories supported stable macrostates \citep{wu2020vampnets,paul2019core}. The inferred number varied with the microstate partition and representation. No candidate passed validation. Hypothesis H1 of metastable semantic states is unsupported on this sample. Transition currents between semantic states were not obtained. % artifacts/stage-3/dynamics/k_stability.csv @ s3-dynamics-20260901T204521Z-f21d5908; s3-dynamics-20260901T204549Z-b7c4d0c9
 
-The state model failed its validation.
-On every row of the Stage~3 stability table, \texttt{validated} is $0$. % artifacts/stage-3/dynamics/k_stability.md @ s3-dynamics-20260901T204521Z-f21d5908
-Implied macrostate counts are unstable across the number of microstates
-and across embedding spaces.
-A k-means cell in that analysis is a microstate.
-It is not a semantic state.
-Hypothesis H1, metastable semantic states as a Markov state model, is
-unsupported on that sample.
-A textual lock is not a substitute for the missing validation.
+A semantic half-life was not measured. No test tracked the loss of a known proposition. Comparisons of paired counterfactual narratives with coordinated edits were underpowered, with only two matched stochastic pairs per narrative family. Equivalence of the resulting continuations is not claimed. % artifacts/stage-6/occupancy/twin_last_band.csv @ s6-embed-third-space-20260906T082301Z-588eff8f
 
-A semantic-memory half-life, in the sense of a time after which half of
-a defined seed-information measure is gone, was not measured.
-The between-seed gap is a different quantity.
-It can stay positive because two trajectories keep repeating similar
-text.
-That is not a half-life.
-
-Subdiffusion was not shown to be semantic retention.
-On the Stage~4 temperature--window grid for \texttt{or-qwen3-8b}, a
-clean mean-squared-displacement exponent is defined only at temperature
-$1.5$, where the non-looping cells live, and every defined exponent is
-below $1$. % artifacts/stage-4/grid/clean_alpha_by_cell.csv @ s4-w4096-new-temps-20260904T103121Z-589c8eb1
-At temperatures $0.3$, $0.7$, and $1.0$, both $W{=}4096$ and
-$W{=}8192$ are $4/4$ looping ($n{=}4$ per cell), so there is no clean
-exponent to interpret. % artifacts/stage-4/grid/looping_rate_by_cell.csv @ s4-w4096-new-temps-20260904T103121Z-589c8eb1
-At temperature $1.5$, $W{=}4096$ is $0/4$ looping and $W{=}8192$ is
-$2/4$. % artifacts/stage-4/grid/looping_rate_by_cell.csv @ s4-w8192-20260904T120057Z-ce82ce55
-Repetition itself pins a trajectory to a small region of representation
-space.
-A confined exponent on a looping panel, or a subdiffusive exponent on
-the one non-looping temperature, is not a proof that meaning was
-retained.
-The $4/4$ against $0/4$ contrast at $W{=}4096$ is not a temperature law
-for semantic regimes.
-Two windows on one generator are not a scaling law in $W$.
-
-Currents between semantic states were not obtained.
-There is no validated macrostate on which to put a current.
-The counterfactual twin-seed contrasts, reactor and waterloo, have only
-two matched stochastic pairs per twin family and are underpowered. % artifacts/stage-6/occupancy/twin_last_band.csv @ s6-embed-third-space-20260906T082301Z-588eff8f
-Their last-band rows are not reported here as a divergence result,
-and an equivalence of the twin continuations is not claimed.
+In a separate hosted Qwen3-8B grid, both window sizes had $4/4$ looping trajectories at each of the temperatures $0.3$, $0.7$ and $1.0$. At $1.5$ the counts were $0/4$ for $W{=}4096$ and $2/4$ for $W{=}8192$. Only the last temperature supplied non-looping trajectories for a displacement exponent. The contrast is not a temperature law. The comparison of two windows is not a scaling law. % artifacts/stage-4/grid/looping_rate_by_cell.csv @ s4-w4096-new-temps-20260904T103121Z-589c8eb1; s4-w8192-20260904T120057Z-ce82ce55; artifacts/stage-4/grid/clean_alpha_by_cell.csv
 
 \section{Limitations}
 \label{sec:limitations}
 
-\paragraph{The process is a re-prompt.}
-Each block was produced from a fresh prompt containing the current tail.
-The harness repeats this call after a full block as well as after an
-early stop.
-A continuous key--value cache under a sliding mask was not measured.
-The results therefore leave the effect of a continuous cache unresolved.
-The same restriction keeps the results from being a description of
-ordinary chat or of an agent loop.
+\paragraph{Generation.}
+The re-prompt protocol resets positions and permits a fresh start after EOS. A continuous decoder with a sliding cache could follow a different trajectory. The requested top-$p$ setting alone does not determine sampling support. Checkpoint defaults, tokenisation and NF4 quantisation may affect both stopping and repetition. Hosted results are subject to provider non-determinism, and we cannot verify the precision of the served weights. We cannot assign the observed contrasts to a particular training step.
 
-\paragraph{Topic and style are not separated.}
-Each domain label is one text.
-Content, lexicon, and register are entangled. % docs/decisions/ADR-0026-seed-bank-v1-rationale-not-identification.md @ ADR-0026
-The seed-conditioned gap is therefore a weak instrument for any claim
-about semantic memory.
-Related locks can share a style of repetition and produce a positive gap
-with no preserved proposition.
-
-\paragraph{The family matrix is a narrow regime.}
-Temperature is $0.3$, the window is one value of $W$, the serialization
-is raw bytes, and the headline quantisation is NF4. % configs/stages/stage9_qwen/_base.yaml @ s9-paperb-qwen-base-nf4-20260912T014645Z-f55767bc
-INT8 controls plan ten trajectories per cell, not forty. % artifacts/stage-9/generate_status/generate_status.csv @ s9-paperb-qwen-base-int8-20260914T091655Z-11069a87
-Some controls have only three or four within-seed pairs, and their
-intervals include $0$. % artifacts/stage-9/gt_last_band/gt_last_band.csv @ s9-paperb-qwen-base-int8-20260914T091655Z-11069a87
-They do not isolate the effect of quantisation; no matched BF16 control
-was run.
-BGE-M3 was computed locally.
-Qwen3-Embedding-8B for the family matrix was a hosted endpoint, so the
-two spaces are also two pipelines. % docs/decisions/ADR-0029-s11-hosted-qwen-embed.md @ ADR-0029
-Provider non-determinism was not re-measured on these horizons.
-On an earlier hosted audit, exact-match rates were $100\%$ for
-glimmer, $60\%$ for Qwen, $20\%$ for Gemma, and $20\%$ for both
-GPT-oss checkpoints. % docs/stages/stage-2/REPORT.md @ s2-audit-determinism-20260901T015221Z-ab59afc8
-
-\paragraph{Conditioning on completion changes the sample.}
-OLMo DPO contributes three completers and no between-seed pair.
-Gemma instruction-tuned contributes none.
-On Qwen3-8B the Base lock table is missing \texttt{recipe}, which
-Instruct retains at $4/4$. % artifacts/stage-9/locks_by_seed/locks_by_seed.csv @ s9-paperb-qwen-instruct-nf4-20260911T054758Z-c54e2ab6
-A gap estimated on survivors answers a different question from a gap
-estimated on the planned design.
-The paper reports both the completion count and the conditional gap,
-and does not treat the second as if the first had been balanced.
-
-\paragraph{The first occupancy embeddings are gone.}
-This limitation is local to that panel. % docs/decisions/ADR-0021-occupancy-record-not-recoverable.md @ ADR-0021
-The replication strengthens the sign of the occupancy gap, and
-Table~\ref{tab:repl} can be recomputed from its own run directories.
-The archival intervals in Table~\ref{tab:archival} cannot.
-The paper does not promise that every earlier number, outside this
-panel, can be regenerated bit for bit.
-Hosted sampling was already not deterministic.
-
-\paragraph{The long cohort was selected, and every horizon here is finite.}
-The eight long trajectories were chosen from locks that had already
-persisted, by a rule fixed before the extension.
-Twelve turnovers is the family-matrix horizon. % artifacts/stage-13/gt_published/gt_published.meta.json @ s13-paperb-synthesis-20261107T085555Z-c0f6b853
-$1220.5$ turnovers is a censoring time. % artifacts/stage-12/tau_escape/tau_escape.meta.json @ s12-paperb-l2-mb-physics-s1-20260926T000516Z-6c25fa59
-Neither is an infinite afterlife.
-The occupancy replication's last band is twelve turnovers as well.
-
-\paragraph{No remedy is tested.}
-The measurements do not show how to improve agent memory, task
-completion, or the quality of long text.
-Nucleus sampling, repetition penalties, and retrieval were not the
-interventions.
-A diagnostic description of a failure mode is not a fix.
+\paragraph{Measurement.}
+One passage per label confounds topic, wording and style. The local checkpoint panel uses two pipelines for representations, local BGE-M3 and hosted Qwen3-Embedding-8B. Their numerical scales can differ. The scores reflect the model, preprocessing and service. The gap conditions on survivors, and the set of survivors varies across checkpoints. A trajectory may also end before an exit has time to be confirmed. All follow-up is finite.
 
 \section{Discussion}
 \label{sec:discussion}
 
-After the original prompt has been physically removed, self-continuation
-under this block re-prompt can preserve textual repetitions for a long
-time, and it can preserve a statistical dependence on the initial text.
-Completion, and the stability of both the lock and the dependence,
-differ across the families and checkpoints that were run.
-These are distinct outcomes of the measured kernel.
+The longest outputs are easy to misread. The restart policy lets a trajectory accumulate tokens after an early stop. Once a short expression begins to recur, each fresh input can supply another example of that expression. The original prompt can disappear while a phrase characteristic of it remains available through the end of observation. The two physics excerpts illustrate why lexical continuity alone leaves the fate of the underlying claim unresolved.
 
-The positive gap is established on the replication, on Qwen3-8B and
-Ministral-3-8B NF4 in both spaces, and on OLMo-3-7B Base in both spaces.
-It is mixed on OLMo SFT, unidentified on OLMo DPO, and not established
-on OLMo RLVR.
-On Gemma-4-12B Base it is an established negative gap in BGE-M3 and an
-unestablished sign in Qwen3-Embedding-8B.
-Positive discriminability has a boundary inside this study.
-The boundary is a limit on generalisation.
-It is not an architectural explanation.
-
-On the Qwen3-8B lock table, the repetitions that carry the late gap are
-usually confirmed before the seed has left the window.
-The long cohort then shows that eight such locks, selected from
-conditions with many persistent locks, have no confirmed escape through
-$4{,}999{,}168$ original tokens each. % artifacts/stage-12/tau_escape/tau_escape.data.parquet @ s12-paperb-l2-mb-physics-s1-20260926T000516Z-6c25fa59
-Longevity of a selected lock is a different claim from a late-onset
-regime, and a different claim from a universal half-life.
-The measurements establish neither semantic memory, a validated set of
-metastable states, nor circulation among such states.
-The state model failed validation.
-The half-life was not measured.
-Currents between semantic states were not obtained.
-The temperature grid did not establish a boundary between semantic
-regimes, and the two windows did not establish a scaling law.
-
-The literature already contains repetition \citep{holtzman2020,xu2022},
-a Markov description of finite-window generation \citep{zekri2024},
-paraphrase cycles \citep{wang2025}, and semantic drift under whole-text
-iteration \citep{geng2026}.
-What this record adds is the process distinction and the bookkeeping:
-eviction of the original prompt is explicit, completion is not hidden
-inside a conditional lock rate, negative cells stay in the tables, the
-long observation is censored, and the interpretations that the geometry
-tempts are checked against those facts.
-\citet{zekri2024} provide a uniqueness result for the full-support
-token-sampling kernel under their assumptions.
-A positive gap in an embedding of locked text is compatible with more
-than one long-run region of that embedding.
-It is not a second stationary distribution of the token chain.
-
-The practical reach of the result is diagnostic.
-Someone running a long self-continuation can use completion, lock, and
-seed gap as separate symptoms, and can expect those symptoms to depend
-on the checkpoint.
-The paper does not say which change of decoding, quantisation, or
-memory harness would help.
-That would be a different experiment.
+For evaluating long generation, a useful report would start with all attempted runs, then state how many could be checked for repetition and how many allowed a final comparison. The Gemma IT and OLMo DPO results show what would be lost by starting with the last column of Table~\ref{tab:completion}. To measure semantic retention, a future experiment could vary a factual relation while holding vocabulary close and test which relation is recoverable from the continuation. That experiment would also need to count early stops and repetitive outputs.
 
 \section{Reproducibility}
 \label{sec:repro}
 
-This manuscript assembles closed generation and analysis runs.
-It adds no generated trajectories, embeddings, or re-estimated results.
-Experiment configurations and manifests record the code revision,
-random seeds, tokenizer revisions, provider, and checkpoint settings.
-The local checkpoint pins and quantisation recipe are in
-\protect\path{configs/models/generators_local_paperb.yaml}; the initial
-text bytes are in \protect\path{configs/seeds/seed_bank_v1.yaml}.
-Each included figure retains its committed tidy data and metadata
-alongside the plotted image.
-The assembly gate \texttt{afterlife review --stage s13} checks the
-mechanical integrity of the synthesis record. It does not establish
-scientific validity or restore the missing archival vectors.
+This revision uses closed runs with no new generation, embedding or re-estimation. The synthesis copies the recorded checkpoint estimates. The supplement pairs the result tables and follow-up data with run identifiers and checksums. Original columns are retained for audit, including the local interval fields withdrawn in Section~\ref{sec:gap}. The supplement omits raw generations, model weights and provider logs. It supports checking the reported values against the archived outputs. It cannot regenerate missing records. % artifacts/stage-13/INDEX.md @ s13-paperb-synthesis-20261107T085555Z-c0f6b853
 
-Identifiers for the claims above:
+We treat this synthesis as descriptive. The initial local Qwen Instruct manifest lists the plan and the analysis implementation as untracked files. The recorded commit alone cannot establish their precise contents at launch. In addition to the change in confirmation units, the planned Qwen comparison of exact cycle fingerprints was not completed. A repeated trigram flag therefore gives no assurance that two trajectories entered the same cycle. % docs/stages/stage-9/REPORT.md @ s9-paperb-qwen-base-nf4-20260912T014645Z-f55767bc; runs/s9/s9-paperb-qwen-instruct-nf4-20260911T054758Z-c54e2ab6/manifest.json
 
-\begin{itemize}
-  \item Occupancy lock table:
-        \protect\path{s5-degeneracy-20260906T030145Z-deb4c3bd}
-        (generate \protect\path{s5-lock-occupancy-20260905T164327Z-6780902f},
-        directories not recoverable).
-  \item Occupancy replication generate:
-        \protect\path{s5-lock-occupancy-repl-20260907T091450Z-e8452acb};
-        embeddings
-        \protect\path{s5-embed-lock-occupancy-repl-20260907T175131Z-4e48f831},
-        \protect\path{s6-embed-third-space-20260907T181515Z-bcde0a11}.
-  \item Qwen3-8B NF4:
-        \protect\path{s9-paperb-qwen-base-nf4-20260912T014645Z-f55767bc},
-        \protect\path{s9-paperb-qwen-instruct-nf4-20260911T054758Z-c54e2ab6}.
-  \item OLMo-3-7B NF4:
-        \protect\path{s10-paperb-olmo-base-nf4-20260916T204957Z-6d7b4be3},
-        \protect\path{s10-paperb-olmo-sft-nf4-20260917T142201Z-2b7b5b6e},
-        \protect\path{s10-paperb-olmo-dpo-nf4-20260918T000412Z-64ad9f9f},
-        \protect\path{s10-paperb-olmo-rlvr-nf4-20260918T022536Z-30b5b3fc}.
-  \item Ministral-3-8B and Gemma-4-12B:
-        \protect\path{s11-paperb-ministral-base-nf4-20260919T130616Z-5896956b},
-        \protect\path{s11-paperb-ministral-instruct-nf4-20260920T065557Z-a3093ea2},
-        \protect\path{s11-paperb-gemma4-base-nf4-20260921T003925Z-6cae9981},
-        \protect\path{s11-paperb-gemma4-it-nf4-20260922T160427Z-3b5b9427}.
-  \item Published family-matrix gaps:
-        \protect\path{s13-paperb-synthesis-20261107T085555Z-c0f6b853}.
-  \item Eight long trajectories: the \texttt{run\_id} list in
-        \protect\path{artifacts/stage-12/tau_escape/tau_escape.meta.json}.
-  \item State-model validation:
-        \protect\path{s3-dynamics-20260901T204521Z-f21d5908},
-        \protect\path{s3-dynamics-20260901T204549Z-b7c4d0c9}.
-  \item Temperature grid:
-        \protect\path{s4-w4096-new-temps-20260904T103121Z-589c8eb1},
-        \protect\path{s4-w8192-20260904T120057Z-ce82ce55}.
-\end{itemize}
+\ifdefined\TMLRANON\else
+The \href{https://github.com/AdamCage/llm-semantic-afterlife}{project repository} contains the versioned configurations, prompt bank, analysis code and stage reports. The manuscript sources give artifact paths and run identifiers alongside each quantitative claim.
+\fi
 
 \bibliographystyle{tmlr}
 \bibliography{refs}
-
 \end{document}

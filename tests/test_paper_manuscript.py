@@ -9,8 +9,10 @@ must carry the same quantitative claims, cite keys, and figure paths.
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import re
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +38,10 @@ REQUIRED_CITE_KEYS = (
     "xu2022",
     "holtzman2020",
     "shumailov2024",
+    "du2026drifting",
+    "weidmann2026dry",
+    "chen2026dryc",
+    "mahaut2025repetitions",
 )
 
 
@@ -148,11 +154,45 @@ def test_no_dummy_s7_run_directory() -> None:
 def test_release_pdfs_exist() -> None:
     """Committed pdflatex outputs of paper/compile.sh."""
     rel = ROOT / "paper" / "releases"
-    for name in ("semantic-afterlife-en.pdf", "semantic-afterlife-ru.pdf"):
+    for name in (
+        "semantic-afterlife-en.pdf",
+        "semantic-afterlife-ru.pdf",
+        "semantic-afterlife-anonymous.pdf",
+    ):
         path = rel / name
         assert path.is_file(), name
         assert path.stat().st_size > 50_000, name
         assert path.read_bytes()[:5] == b"%PDF-"
+
+
+def test_evidence_archive_covers_tables_and_figures() -> None:
+    """Verify copies of the cited outputs without running their producers."""
+    tables = set(re.findall(r"artifacts/[\w./-]+\.(?:csv|parquet)", _tex()))
+    tables.update(
+        {
+            "artifacts/occupancy-replication/domain_separation_vs_turnover.data.parquet",
+            "artifacts/stage-13/tau_escape_s12/tau_escape_s12.data.parquet",
+        }
+    )
+    with zipfile.ZipFile(PAPER.parent / "releases/semantic-afterlife-evidence.zip") as archive:
+        assert archive.testzip() is None
+        names = archive.namelist()
+        assert len(names) == len(set(names))
+        hashes = {
+            name: digest
+            for digest, name in (
+                line.split("  ", 1) for line in archive.read("SHA256SUMS").decode().splitlines()
+            )
+        }
+        assert set(hashes) == set(names) - {"SHA256SUMS"}
+        for name, digest in hashes.items():
+            assert hashlib.sha256(archive.read(name)).hexdigest() == digest
+        records = json.loads(archive.read("records.json"))
+        for name in tables:
+            assert archive.read(name) == (ROOT / name).read_bytes(), name
+            assert records[name]["run_ids"], name
+        assert len([n for n in names if n.startswith("chunks/")]) == 8
+        assert b"descriptive point estimates only" in archive.read("README.md")
 
 
 def test_compile_script_supports_anonymous() -> None:
@@ -195,6 +235,23 @@ def _between(tex: str, start: str, end: str | None = None) -> str:
 
 def _abstract(tex: str) -> str:
     return tex.split(r"\begin{abstract}", 1)[1].split(r"\end{abstract}", 1)[0]
+
+
+def test_ai_assistance_disclosed_before_introduction() -> None:
+    """Source placement is necessary. Check pagination in the compiled PDFs too."""
+    for name, tex in _papers():
+        opening = _body(tex).split(r"\begin{document}", 1)[1]
+        opening = re.split(r"\\(?:section\*?\{|newpage|clearpage)", opening, maxsplit=1)[0]
+        disclosure = _flat(opening.split(r"\begin{abstract}", 1)[0])
+        assert re.search(
+            r"\b(?:ai|ии|chatgpt|codex|gpt|llms?)\b|artificial intelligence|искусственн\w* интеллект",
+            disclosure,
+        ), name
+        assert re.search(
+            r"draft|writ|edit|translat|code|programming|manuscript|assistan"
+            r"|чернов|написан|подготов|редакт|перевод|код[ауе]?\b|рукопис|помощ",
+            disclosure,
+        ), name
 
 
 def _has_provenance(tex: str) -> bool:
@@ -291,6 +348,35 @@ def test_protocol_and_block_size_are_explicit() -> None:
         assert re.search(r"same block|том же блоке", _flat(methods)), name
 
 
+def test_confirmation_rule_reports_the_change_of_unit() -> None:
+    for name, tex in _papers():
+        methods = _flat(_between(tex, "sec:methods", "sec:results"))
+        for value in ("0.083", "0.0122", "0.75"):
+            assert value in methods, (name, value)
+        assert re.search(
+            r"(?:at least|reaches|≥|\\geq?|не менее|не ниже|достигает|не меньше).{0,35}0\.083"
+            r"|0\.083.{0,30}(?:inclusive|or higher|or more|включительн|и выше|и более)",
+            methods,
+        ), name
+        assert re.search(
+            r"(?:three|3)\$? consecutive.{0,45}chunk|(?:three|3)\$?.{0,30}chunks in a row"
+            r"|(?:три|тр[её]х|3)\$? последовательн\w*.{0,45}фрагмент|три.{0,40}фрагмент\w* подряд",
+            methods,
+        ), name
+        assert re.search(r"escape|выход", methods), name
+        body = _flat(tex)
+        assert re.search(
+            r"(?:three|3)\$? (?:consecutive |full |whole |window )*turnovers"
+            r"|(?:три|тр[её]х|3)\$? (?:последовательн\w* |полн\w* )*оборот",
+            body,
+        ), name
+        assert re.search(
+            r"(?:plan|regist|deviat|depart|план|регистрац|отклон|расхожд).{0,240}"
+            r"(?:turnover|chunk|оборот|фрагмент)",
+            body,
+        ), name
+
+
 def test_unestablished_results_are_explicit_not_banned_words() -> None:
     for name, tex in _papers():
         negative = _flat(_between(tex, "sec:not", "sec:limitations"))
@@ -371,6 +457,30 @@ def test_primary_replication_and_archival_outputs_are_distinct() -> None:
         ), name
 
 
+def _artifact_rows(stage: int, table: str) -> list[dict[str, str]]:
+    path = ARTIFACTS / f"stage-{stage}" / table / f"{table}.csv"
+    with path.open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def _family_columns(stage: int, cell: str) -> list[str]:
+    """Compare the published strings directly. S13 omits the lock denominator."""
+    status = next(r for r in _artifact_rows(stage, "generate_status") if r["cell"] == cell)
+    rows = {r["embedding"]: r for r in _artifact_rows(stage, "gt_last_band") if r["cell"] == cell}
+    bge, qwen = rows["local-bge-m3"], rows["qwen3-embed-8b"]
+    assert bge["generate_run_id"] == qwen["generate_run_id"] == status["generate_run_id"]
+    counts = ("n_traj_lock_table", "n_confirmed_escape", "n_within_pairs", "n_between_pairs")
+    for key in counts:
+        assert bge[key] == qwen[key], (stage, cell, key)
+    assert bge["n_traj_lock_table"] == bge["n_confirmed_lock"] == qwen["n_confirmed_lock"]
+    return [
+        f"{status['n_completed']}/{status['n_planned']}",
+        *(bge[key] for key in counts),
+        bge["last_band_G"] or "---",
+        qwen["last_band_G"] or "---",
+    ]
+
+
 def test_family_completion_rows_match_artifacts_without_pooling() -> None:
     cases = [
         (9, "Qwen3-8B", "Base", "base-nf4"),
@@ -382,61 +492,113 @@ def test_family_completion_rows_match_artifacts_without_pooling() -> None:
         (11, "Ministral-3-8B", "Base", "ministral-base"),
         (11, "Ministral-3-8B", "Instruct", "ministral-instruct"),
         (11, "Gemma-4-12B", "Base", "gemma-base"),
-        (11, "Gemma-4-12B", None, "gemma-it"),
+        (11, "Gemma-4-12B", "IT", "gemma-it"),
     ]
     for name, tex in _papers():
         table = _body(_table_block(tex, "tab:completion"))
-        rows = [line for line in table.splitlines() if "&" in line and "/" in line]
+        rows = {}
+        for line in table.splitlines():
+            if "&" not in line or not re.search(r"\d+/\d+", line):
+                continue
+            assert line.rstrip().endswith(r"\\"), (name, line)
+            fields = line.rstrip().removesuffix(r"\\").split("&")
+            family, variant, *values = (field.strip() for field in fields)
+            if family == "Gemma-4-12B" and variant in {
+                "instruction-tuned",
+                "дообученная на инструкциях",
+            }:
+                variant = "IT"
+            assert (family, variant) not in rows, (name, family, variant)
+            rows[family, variant] = [v.removeprefix("$").removesuffix("$") for v in values]
         assert len(rows) == len(cases), name
         for stage, family, checkpoint, cell in cases:
-            path = ARTIFACTS / f"stage-{stage}/generate_status/generate_status.csv"
-            with path.open(encoding="utf-8", newline="") as handle:
-                record = next(row for row in csv.DictReader(handle) if row["cell"] == cell)
-            row = next(
-                line
-                for line in rows
-                if line.split("&")[0].strip() == family
-                and (
-                    (line.split("&")[1].strip() == checkpoint)
-                    if checkpoint
-                    else (line.split("&")[1].strip() != "Base")
-                )
-            )
-            assert f"{record['n_completed']}/{record['n_planned']}" in row, (name, cell)
+            assert rows[family, checkpoint] == _family_columns(stage, cell), (name, family, cell)
         families = _flat(_between(tex, "sec:families", "sec:long"))
-        assert re.search(r"not a pooled frequency|не образуют объединённую частоту", families), name
         assert re.search(
-            r"not a demonstrated equivalence|не доказывают эквивалентность", families
+            r"not a pooled frequency|no pooled|not pooled|do not pool|without pooling"
+            r"|не образуют объединённую частоту|не объединя|без объединения|не объединены",
+            families,
+        ), name
+        assert re.search(
+            r"(?:not|no|cannot).{0,45}equivalence|(?:не |нет |нельзя ).{0,45}эквивалент",
+            families,
         ), name
 
 
-def test_gemma_signs_do_not_become_cross_space_disagreement() -> None:
+def test_family_intervals_and_old_uncertainty_plot_are_withheld() -> None:
+    """Some upper endpoints equal valid point estimates. Check ranges separately."""
+    rows = _artifact_rows(13, "gt_published")
+    points = {row["last_band_G"] for row in rows}
+    bounds = {row[key] for row in rows for key in ("G_lo", "G_hi") if row[key]} - points
     for name, tex in _papers():
+        body = _flat(tex)
+        assert not re.search(r"\\includegraphics[^{]*\{[^}]*gt_nf4", body), name
+        assert not bounds.intersection(re.findall(r"-?\d+\.\d+", body)), name
         families = _flat(_between(tex, "sec:families", "sec:long"))
-        for value in (
-            "-0.010628",
-            "-0.0377395",
-            "-0.00608505",
-            "0.0141659",
-            "-0.0208935",
-            "0.0186512",
-        ):
-            assert value in families, name
-        assert re.search(r"established negative gap|установленный отрицательный зазор", families), (
+        assert not re.search(r"\[\s*-?\d+(?:\.\d+)?,\s*-?\d+(?:\.\d+)?\s*\]", families), name
+        assert not re.search(r"intervals? excludes? \$?0|интервал\w* исключа\w* \$?0", families), (
             name
         )
-        assert re.search(r"sign is not established|знак не установлен", families), name
+        assert re.search(r"descriptive|описательн", families), name
         assert re.search(
-            r"common cross-space sign is not established|общий знак для двух пространств не установлен",
+            r"(?:no |without |do not |cannot |neither ).{0,60}(?:signs?\b|direction)"
+            r"|(?:signs?|direction).{0,30}(?:not |unknown|uncertain|unresolved)"
+            r"|(?:не |нет |без |нельзя ).{0,60}(?:знак|направлени)"
+            r"|(?:знак|направлени).{0,30}(?:не |неизвест|неопредел)",
             families,
+        ), name
+
+
+def test_bootstrap_limit_and_sparse_support_are_disclosed() -> None:
+    for name, tex in _papers():
+        body = _flat(tex)
+        assert re.search(
+            r"(?:bootstrap|бутстр[эе]п).{0,400}"
+            r"(?:copies|copy|duplicat|same (?:initial )?text|self-pair|itself|relabel|twice"
+            r"|копи[яиейю]|дубликат|сам[аои]м? собой|одного и того же|нов\w* метк|дважды)",
+            body,
+        ), name
+        repro = _flat(_between(tex, "sec:repro"))
+        assert re.search(
+            r"(?:no |without |do not |did not |were not ).{0,100}"
+            r"(?:re-?estimat|recomput|recalculat|new estimates|revised estimates)"
+            r"|(?:не |без |нет ).{0,100}(?:пересчит|пересч[её]т|переоцен|нов\w* оцен|заново оцен)",
+            repro,
+        ), name
+        families = _between(tex, "sec:families", "sec:long")
+        prose = _flat(families.replace(_table_block(tex, "tab:completion"), ""))
+        assert re.search(
+            r"dpo.{0,220}(?:no between|zero between|no cross|no pair.{0,30}(?:distinct|different)"
+            r"|ни одной пары|нет (?:ни одной )?(?:меж|пар)|ноль (?:меж|пар)|меж\w* пар\w* нет)",
+            prose,
+        ), name
+        assert re.search(
+            r"rlvr.{0,180}(?:sparse|few|limited|three|small|\$3\$|скудн|мало|три|тр[её]х|разреж|мал\w* числ)",
+            prose,
+        ), name
+
+
+def test_gemma_point_estimates_do_not_become_inferential_claims() -> None:
+    for name, tex in _papers():
+        families = _between(tex, "sec:families", "sec:long")
+        prose = _flat(families.replace(_table_block(tex, "tab:completion"), ""))
+        assert "$-0.010628$" in prose and "$0.0141659$" in prose, name
+        body = _flat(tex)
+        assert not re.search(
+            r"\b(?:established|identified|confirmed|significant(?:ly)?) negative\b"
+            r"|\bnegative (?:gap|sign|effect) (?:is |was )?(?:established|identified|confirmed)"
+            r"|\b(?:установлен\w*|подтвержд[её]н\w*|значимо) отрицател"
+            r"|отрицательн\w* (?:зазор|знак|эффект) (?:установлен|подтвержд[её]н)",
+            body,
         ), name
         assert not re.search(
             r"cross-space disagreement|spaces do not agree|не согласуется между пространствами",
-            _flat(tex),
+            body,
         ), name
         assert re.search(
-            r"nothing.{0,100}causal role for attention|не позволяет установить причинную роль устройства внимания",
-            families,
+            r"(?:nothing|cannot|does not|no ).{0,100}(?:causal|isolate|attribute).{0,60}attention"
+            r"|(?:не |нет |нельзя ).{0,100}(?:причинн|выдел|изолир|припис).{0,60}внимани",
+            body,
         ), name
 
 
@@ -458,9 +620,11 @@ def test_s12_absolute_clock_selected_cohort_and_right_censoring() -> None:
         assert re.search(
             r"not a proof of an absorbing state|не доказательство поглощающего состояния", long
         ), name
-        assert re.search(r"rather than pooled into a rate|не объединяются в одну частоту", long), (
-            name
-        )
+        assert re.search(
+            r"rather than pooled into a rate|no pooled rate|not pooled|do not pool"
+            r"|не объединяются в одну частоту|без объединения|нет общей частоты|не объединяем",
+            long,
+        ), name
 
 
 def test_required_limits_no_attention_necessity_claim() -> None:

@@ -1,12 +1,9 @@
 # Figure shortlist (S7 notes; ADR-0019)
 
-The assembled `paper/main.tex` (ADR-0030) does not print this S7
-shortlist. Its occupancy seed-gap table is the replication
-(`artifacts/occupancy-replication/domain_separation_last_band.csv`);
-the archival S5/S6 figures below stay historical and are not swapped
-back in as the headline. The print figures in the assembled source are
-`artifacts/stage-13/gt_nf4/gt_nf4.png` and
-`artifacts/stage-13/tau_escape_s12/tau_escape_s12.png`.
+The December revision follows [ADR-0034](../../docs/decisions/ADR-0034-descriptive-publication-revision.md).
+Figure 1 uses `artifacts/occupancy-replication/domain_separation_vs_turnover.png`.
+Figure 2 uses `artifacts/stage-13/tau_escape_s12/tau_escape_s12.svg`.
+Table 3 supersedes the local interval graphic. The S7 shortlist below is historical.
 
 Include from `artifacts/`. Do not redraw. PCA/UMAP remain
 illustrations only. F6 is not a headline figure.

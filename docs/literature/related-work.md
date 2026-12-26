@@ -21,6 +21,14 @@ primary-source update, not a completed systematic search or a priority claim.
 The contribution statements below describe the closed computational record;
 planned half-life, semantic-state, and current measurements are not results.
 
+**Publication update, 2026-12-26.** Section 2a adds four primary texts on
+onset, verbatim loops and copying. The linked arXiv versions identify the
+texts checked. The comparison concerns measures and experimental designs.
+We have not run these detectors or interventions on the closed record.
+The bibliography also follows the revised author list for Wang et al. on cache eviction,
+the [ICLR proceedings for Perez et al.](https://proceedings.iclr.cc/paper_files/paper/2025/hash/dbdea7859f1d2fc10f2c9e79b8f5ae54-Abstract-Conference.html)
+and the [NeurIPS record for Xu et al.](https://proceedings.neurips.cc/paper_files/paper/2022/hash/148c0aeea1c5da82f4fa86a09d4190da-Abstract-Conference.html).
+
 ---
 
 ## 1. The theoretical frame
@@ -135,11 +143,12 @@ Primary sources: [paper, especially sections 3 and 4.1](https://arxiv.org/html/2
 [publication record](https://arxiv.org/abs/2309.17453).
 Bibliography key: `streamingllm2024`.
 
-### `VERIFIED` Heng Wang, Qiu, Zhao, Qian, Yang, Han, Ji, Savarese, Heinecke, Huan Wang, *Random Attention: Rethinking KV Cache Eviction for Efficient Reasoning*, arXiv:2609.03430 (3 Sep 2026)
+### `VERIFIED` Heng Wang, Qiu, Zhao, Qian, Yang, Zhang, Han, Ji, Savarese, Heinecke, Huan Wang, *Random Attention: Rethinking KV Cache Eviction for Efficient Reasoning*, arXiv:2609.03430v2 (28 Sep 2026)
 
-KV-cache eviction for long chain-of-thought. Random Attention **keeps the
-prompt** and then evicts non-prompt tokens by independent uniform draws
-per attention head, with no importance score. Across four models and six
+The [revised paper, §§2–3](https://arxiv.org/html/2609.03430v2) includes
+Weizhi Zhang in the author list. Random Attention **keeps the prompt**,
+protects a recent buffer and selects uniformly among the remaining eligible
+positions independently per KV head. Across four models and six
 reasoning tasks it matches stronger selectors at matched budget; the
 authors argue the prompt is the fragile part of the cache and the
 generated trace is redundant enough to survive random eviction.
@@ -152,7 +161,7 @@ has physically left `W`. Do not cite this paper as evidence that random
 eviction preserves seed identity in our protocol — they never drop the
 prompt.
 
-### `VERIFIED` Perez, Kovač, Léger, Colas, Molinaro, Derex, Oudeyer, Moulin-Frier, *When LLMs Play the Telephone Game: Cultural Attractors as Conceptual Tools to Evaluate LLMs in Multi-turn Settings*, ICLR 2025 (OpenReview hash `dbdea7859f1d2fc10f2c9e79b8f5ae54`; arXiv:2407.04503)
+### `VERIFIED` Perez, Kovač, Léger, Colas, Molinaro, Derex, Oudeyer, Moulin-Frier, *When LLMs Play the Telephone Game: Cultural Attractors as Conceptual Tools to Evaluate LLMs in Multi-turn Settings*, ICLR 2025 (arXiv:2407.04503)
 
 Transmission chains: each agent receives the *whole* previous text and an
 instruction (`rephrase` / `take inspiration` / `continue`). Tracks toxicity,
@@ -209,6 +218,67 @@ sustained* self-conditioning process, not a claim that greedy decoding
 invented repetition. Xu et al. are the alternative explanation a reviewer
 should reach for; we name them rather than claiming a new degeneration
 mechanism.
+
+### `VERIFIED` Du, Yin and He, *Drifting and Merging: The Dynamics of LLM Degeneration*, arXiv:2612.30866v1 (18 Dec 2026)
+
+- [Sections 4–6 and Appendix C](https://arxiv.org/html/2612.30866v1)
+  relate ensemble mean log time to persistent repetition to two estimates
+  from prompts. One tracks drift away from natural text. The other tracks
+  how predictions from different histories converge. A rolling REP-4
+  score locates onset on generated text. The main experiments use greedy
+  decoding and vary **attention** temperature.
+- **Distinction.** Their window measures repetition. Our imposed tail
+  bounds the history supplied at block boundaries. Our selected long
+  continuations address how long an existing flag persists under that
+  protocol. These data cannot validate their predictor or compare
+  attention temperature with our token sampling temperature.
+- Bibliography key `du2026drifting`.
+
+### `VERIFIED` Weidmann, Roush, Goldfeder, Basu and Shwartz-Ziv, *Don't Repeat Yourself: Stopping Verbatim Loops at Sampling Time*, arXiv:2608.22761v1 (24 Aug 2026)
+
+- [Sections 3–5 and Appendix A](https://arxiv.org/html/2608.22761v1)
+  describe DRY. The sampler lowers the logit of a candidate that would
+  extend a matching suffix along a previously seen span. The penalty
+  grows with match length. Configurable sequence breakers limit matches
+  across boundaries such as newlines. The experiments include a placebo
+  control matched for intervention frequency and tests of formatting.
+- **Distinction.** The relevant event is a candidate token extending an
+  exact match. Our detector looks for repeated text over successive chunks
+  of realised output. It cannot estimate a DRY intervention effect.
+- Bibliography key `weidmann2026dry`.
+
+### `VERIFIED` Chen and Wang, *When Do Repetition Loops Lock? Truncation Sampling, Bounded Penalties, and a Blind Spot in DRY*, arXiv:2610.24715v3 (23 Nov 2026)
+
+- [Sections 3–4 and 6–7](https://arxiv.org/html/2610.24715v3) define a
+  locked position by unit probability of the exact repeat token after
+  sampling transformations. Multiplying conditional probabilities along
+  a specified loop gives survival of that exact continuation. Sequence
+  breakers can cap the DRY penalty on short spans. DRY-C adds a term
+  based on how often a continuation recurs.
+- [Appendices E and F, especially Table 15](https://arxiv.org/html/2610.24715v3)
+  also test requested copying and structured outputs with reference
+  answers. Exact success requires every record in the specified order.
+  Detected loops were rare in those reference tasks. Both models had
+  lower observed exact success with DRY or DRY-C than with their default
+  sampler. Any intervention study in this setting needs to measure how
+  often repetition actually causes a correctable error.
+- **Distinction.** Our lock flag records a pattern of observed chunks.
+  Failure to detect an escape during follow-up cannot establish that the
+  sampler assigned probability one to any particular token. The same
+  caution applies if two consecutive flagged chunks repeat different
+  material.
+- Bibliography key `chen2026dryc`.
+
+### `VERIFIED` Mahaut and Franzon, *Repetitions are not all alike: distinct mechanisms sustain repetition in language models*, arXiv:2504.01100v2 (4 Nov 2025)
+
+- [Sections 2–4](https://arxiv.org/html/2504.01100v2) compare Pythia
+  checkpoints on natural prompts selected for spontaneous loops and on
+  in-context copying patterns. The authors report different developmental
+  trajectories and different patterns of attention head specialisation.
+- **Distinction.** Similar strings can arise through different
+  mechanisms. Our observational flag establishes neither the role of
+  specific attention heads nor whether repetition is useful for a task.
+- Bibliography key `mahaut2025repetitions`.
 
 ### `VERIFIED` Shumailov, Shumaylov, Zhao, Papernot, Anderson, Gal, *AI models collapse when trained on recursively generated data*, Nature 631:755–759 (2024), doi:10.1038/s41586-024-07566-y
 
@@ -373,9 +443,11 @@ Among the primary sources inspected here, the closest protocols differ in
 what is fed back: an instructed replacement text (Wang, Geng, Perez, Mohamed),
 a debate history with an interlocutor (Ko & Geiping), or an external text
 stream with persistent sink KVs (StreamingLLM). Holtzman and Xu establish
-degeneration and self-reinforcement; those are alternative explanations, not
-new mechanisms claimed here. This comparison supports a specific protocol and
-measurement contribution, not an exhaustive first-in-literature claim.
+degeneration and self-reinforcement. Du et al. study repetition onset.
+Weidmann et al. and Chen and Wang study exact continuation of repeated spans.
+Mahaut and Franzon show why repeated text alone leaves its mechanism open.
+These studies narrow our contribution to the finite-tail protocol and its
+measurements. The targeted comparison cannot establish priority.
 
 The actual synthesis is in
 [`artifacts/stage-13/`](../../artifacts/stage-13/INDEX.md). Families are not

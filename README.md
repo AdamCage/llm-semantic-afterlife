@@ -6,15 +6,16 @@
 
 ## Read the paper
 
-**[English manuscript (PDF)](https://github.com/AdamCage/llm-semantic-afterlife/releases/download/publication-2026-11-09/semantic-afterlife-en.pdf)**
+**[English manuscript (PDF)](paper/releases/semantic-afterlife-en.pdf)** · [Russian (PDF)](paper/releases/semantic-afterlife-ru.pdf) · [Anonymous English (PDF)](paper/releases/semantic-afterlife-anonymous.pdf) · [Evidence (ZIP)](paper/releases/semantic-afterlife-evidence.zip)
 
-[Russian translation (PDF)](https://github.com/AdamCage/llm-semantic-afterlife/releases/download/publication-2026-11-09/semantic-afterlife-ru.pdf) · [Anonymous English (PDF)](https://github.com/AdamCage/llm-semantic-afterlife/releases/download/publication-2026-11-09/semantic-afterlife-anonymous.pdf) · [Publication release](https://github.com/AdamCage/llm-semantic-afterlife/releases/tag/publication-2026-11-09)
-
-The completed manuscript studies textual repetition and initial-text dependence
-after prompt eviction under blockwise re-prompting. Findings are conditional on
-the studied models and finite horizons; they do not establish recovered semantic
-memory or validated metastable semantic states. This is a manuscript release,
-not a claim of external peer review or venue acceptance.
+The [26 December 2026 release](https://github.com/AdamCage/llm-semantic-afterlife/releases/tag/publication-2026-12-26)
+separates successful completion, textual
+repetition and the similarity of continuations from the same prompt.
+It reports local prompt contrasts descriptively. The
+[correction](docs/decisions/ADR-0034-descriptive-publication-revision.md)
+withdraws the local bootstrap intervals and the conclusions based on them.
+The [November preprint](https://github.com/AdamCage/llm-semantic-afterlife/releases/tag/publication-2026-11-09)
+is historical. No claim of journal acceptance is made.
 
 [Source and build instructions](paper/README.md) · [Publication review](paper/PUBLICATION_REVIEW.md) · [Synthesis artifacts](artifacts/stage-13/INDEX.md)
 
